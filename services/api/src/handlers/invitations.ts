@@ -5,6 +5,7 @@ import { IdentityAlreadyExistsError, InvalidPasswordError } from "../auth/identi
 import { InvitationError, InvitationService } from "../auth/invitation-service.js";
 import { createDocumentClient, tableName } from "../data/client.js";
 import { InvitationsRepository } from "../data/invitations-repository.js";
+import { PatientsRepository } from "../data/patients-repository.js";
 import { authFromEvent, requireRole } from "../http/auth.js";
 import { handleErrors, parseJsonBody } from "../http/handle.js";
 import { json, problem } from "../http/response.js";
@@ -12,12 +13,17 @@ import { json, problem } from "../http/response.js";
 function service() {
   const userPoolId = process.env.TARTEAN_USER_POOL_ID;
   if (!userPoolId) throw new Error("Falta TARTEAN_USER_POOL_ID");
+  const patients = new PatientsRepository(createDocumentClient(), tableName());
   return new InvitationService(
     new InvitationsRepository(createDocumentClient(), tableName()),
     new CognitoIdentityProvider(userPoolId),
+    undefined,
+    // Al aceptar la invitación el paciente pasa de "invitado" a "activo".
+    { onAccepted: async ({ tenantId, patientId }) => void (await patients.activate(tenantId, patientId)) },
   );
 }
 const invitations = service();
+const patientsRepo = new PatientsRepository(createDocumentClient(), tableName());
 
 /** POST /invitations — el profesional invita a un paciente de su consulta. */
 export const create = (event: APIGatewayProxyEventV2WithJWTAuthorizer) =>
@@ -25,7 +31,8 @@ export const create = (event: APIGatewayProxyEventV2WithJWTAuthorizer) =>
     const auth = authFromEvent(event);
     requireRole(auth, "profesional", "admin_clinica");
     const body = CreateInvitationBody.parse(parseJsonBody(event.body));
-    // TODO(#3): comprobar que el paciente existe en el tenant cuando esté la API de pacientes.
+    // El paciente debe existir en el tenant del token; si es de otro tenant, 404 (no se revela que existe).
+    if (!(await patientsRepo.get(auth.tenantId, body.patientId))) return problem(404, "Paciente no encontrado");
     const res = await invitations.create({ ...body, tenantId: auth.tenantId, createdBy: auth.profileId });
     return json(201, res);
   });
