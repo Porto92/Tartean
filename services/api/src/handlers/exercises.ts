@@ -147,7 +147,8 @@ export function makeHandler(repo: ExercisesStore) {
 
       if (routeKey === "PUT /exercises/{id}") {
         const body = UpdateExerciseBody.parse(parseBody(event));
-        const updated = Exercise.parse({ ...own, ...body, updatedAt: new Date().toISOString() });
+        // Los vídeos solo se gestionan con las rutas de media (subir/confirmar): un PUT nunca los borra ni los cambia.
+        const updated = Exercise.parse({ ...own, ...body, media: own.media, updatedAt: new Date().toISOString() });
         const ok = await repo.update(updated);
         return ok ? json(200, updated) : problem(404, "Ejercicio no encontrado");
       }
