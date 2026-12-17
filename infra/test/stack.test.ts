@@ -92,4 +92,44 @@ describe("TarteanStack", () => {
   it("crea la alarma de presupuesto", () => {
     dev.resourceCountIs("AWS::Budgets::Budget", 1);
   });
+
+  describe("vídeos de ejercicios", () => {
+    it("el bucket aborta las subidas multiparte incompletas al día", () => {
+      dev.hasResourceProperties("AWS::S3::Bucket", {
+        LifecycleConfiguration: { Rules: Match.arrayWith([Match.objectLike({ Status: "Enabled", AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } })]) },
+      });
+    });
+
+    it("el bucket sigue sin ser público y solo permite PUT desde el origen de la app", () => {
+      dev.hasResourceProperties("AWS::S3::Bucket", {
+        PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true },
+        CorsConfiguration: { CorsRules: [Match.objectLike({ AllowedOrigins: ["http://localhost:5173"], AllowedMethods: Match.arrayWith(["PUT"]) })] },
+      });
+      prod.hasResourceProperties("AWS::S3::Bucket", {
+        CorsConfiguration: { CorsRules: [Match.objectLike({ AllowedOrigins: ["https://tartean.app"] })] },
+      });
+    });
+
+    it("las rutas de vídeo exigen JWT", () => {
+      for (const routeKey of ["POST /exercises/{id}/media/upload-url", "POST /exercises/{id}/media/confirm", "GET /exercises/{id}/media/{index}/url"]) {
+        dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: routeKey, AuthorizationType: "JWT" });
+      }
+    });
+
+    it("la Lambda de vídeos solo puede leer y escribir objetos bajo tenants/ (sin borrar ni listar todo)", () => {
+      const statements = Object.values(dev.findResources("AWS::IAM::Policy"))
+        .flatMap((p) => p.Properties.PolicyDocument.Statement as { Action: string | string[]; Resource: unknown }[])
+        .filter((st) => [st.Action].flat().some((a) => a.startsWith("s3:")));
+      const actions = statements.flatMap((st) => [st.Action].flat());
+      expect(actions.sort()).toEqual(["s3:GetObject", "s3:ListBucket", "s3:PutObject"]);
+      const objectStmt = statements.find((st) => [st.Action].flat().includes("s3:PutObject"))!;
+      expect(JSON.stringify(objectStmt.Resource)).toContain("/tenants/*");
+    });
+
+    it("la Lambda recibe el nombre del bucket", () => {
+      dev.hasResourceProperties("AWS::Lambda::Function", {
+        Environment: { Variables: Match.objectLike({ TARTEAN_MEDIA_BUCKET: Match.anyValue() }) },
+      });
+    });
+  });
 });
