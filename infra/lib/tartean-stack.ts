@@ -115,6 +115,15 @@ export class TarteanStack extends Stack {
       integration: new HttpLambdaIntegration("ExercisesInt", exercises),
       authorizer: jwt,
     });
+    // Mismo handler: enruta por routeKey. Todas con JWT.
+    const exercisesInt = new HttpLambdaIntegration("ExercisesByIdInt", exercises);
+    for (const [path, methods] of [
+      ["/exercises/{id}", [HttpMethod.GET, HttpMethod.PUT]],
+      ["/exercises/{id}/archive", [HttpMethod.POST]],
+      ["/exercises/{id}/copy", [HttpMethod.POST]],
+    ] as const) {
+      api.addRoutes({ path, methods: [...methods], integration: exercisesInt, authorizer: jwt });
+    }
 
     // Alarma de gasto: avisa al 80 % del presupuesto mensual.
     if (props.budgetEmail) {
