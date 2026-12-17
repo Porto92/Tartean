@@ -65,7 +65,20 @@ export const ExerciseMedia = z.discriminatedUnion("kind", [
 ]);
 export type ExerciseMedia = z.infer<typeof ExerciseMedia>;
 
-export const Exercise = z.object({
+/** Tenant reservado del catálogo común: de solo lectura vía API, lo mantiene el script de administración. */
+export const CATALOG_TENANT_ID = "ten_00000000000000000000000000000000";
+
+/** Dentro de un ejercicio, cada campo de feedback necesita una clave propia: las respuestas se guardan por clave. */
+export function hasUniqueFeedbackKeys(fields: ReadonlyArray<{ key: string }>): boolean {
+  return new Set(fields.map((f) => f.key)).size === fields.length;
+}
+export const uniqueFeedbackKeysIssue = {
+  message: "Las claves de feedbackFields deben ser únicas dentro del ejercicio",
+  path: ["feedbackFields"],
+};
+
+/** Forma base (sin refinamientos) para poder derivar esquemas con omit/pick. */
+export const ExerciseShape = z.object({
   tenantId: id("ten"),
   exerciseId: id("exe"),
   title: z.string().min(1).max(120),
@@ -77,10 +90,13 @@ export const Exercise = z.object({
   materials: z.array(Material).min(1),
   media: z.array(ExerciseMedia).default([]),
   feedbackFields: z.array(FeedbackField).default([]),
+  /** Archivar no borra: el ejercicio puede estar en pautas antiguas. */
+  archived: z.boolean().default(false),
   createdBy: id("pro"),
   createdAt: isoDate,
   updatedAt: isoDate,
 });
+export const Exercise = ExerciseShape.refine((e) => hasUniqueFeedbackKeys(e.feedbackFields), uniqueFeedbackKeysIssue);
 export type Exercise = z.infer<typeof Exercise>;
 
 export const PlanItem = z.object({

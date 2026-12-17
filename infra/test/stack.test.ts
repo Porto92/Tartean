@@ -82,6 +82,12 @@ describe("TarteanStack", () => {
     expect(withCreate).toHaveLength(1);
     expect(withCreate[0]![0]).toContain("InvitationsAcceptFn");
   });
+  it.each(["POST /exercises", "GET /exercises/{id}", "PUT /exercises/{id}", "POST /exercises/{id}/archive", "POST /exercises/{id}/copy"])(
+    "la ruta %s de la biblioteca lleva JWT",
+    (routeKey) => {
+      dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: routeKey, AuthorizationType: "JWT" });
+    },
+  );
 
   it("crea la alarma de presupuesto", () => {
     dev.resourceCountIs("AWS::Budgets::Budget", 1);
