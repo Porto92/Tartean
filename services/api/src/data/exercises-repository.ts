@@ -1,7 +1,10 @@
 import { GetCommand, PutCommand, QueryCommand, UpdateCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
-import { Exercise } from "@tartean/domain";
+import { Exercise, ExerciseMedia } from "@tartean/domain";
 import { exerciseKey, exerciseZoneIndex, exerciseZonePk, tenantPk } from "./keys.js";
+
+/** Máximo de medios por ejercicio. */
+export const MAX_MEDIA_PER_EXERCISE = 10;
 
 export interface ListExercisesOptions {
   limit?: number;
@@ -93,6 +96,37 @@ export class ExercisesRepository {
       return Exercise.parse(res.Attributes);
     } catch (e) {
       if (e instanceof ConditionalCheckFailedException) return undefined;
+      throw e;
+    }
+  }
+
+  /**
+   * Añade un medio al final de `media` con escritura condicional (el ejercicio debe existir y no estar lleno).
+   * Nunca reemplaza la lista: dos confirmaciones simultáneas se suman, no se pisan.
+   * Devuelve "not_found" si el ejercicio no existe en ese tenant y "full" si ya tiene el máximo de medios.
+   */
+  async addMedia(
+    tenantId: string,
+    exerciseId: string,
+    media: ExerciseMedia,
+    now: string,
+  ): Promise<{ status: "ok"; exercise: Exercise } | { status: "not_found" } | { status: "full" }> {
+    const item = ExerciseMedia.parse(media);
+    try {
+      const res = await this.db.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: exerciseKey(tenantId, exerciseId),
+          UpdateExpression: "SET media = list_append(if_not_exists(media, :empty), :m), updatedAt = :now",
+          ConditionExpression: "attribute_exists(PK) AND (attribute_not_exists(media) OR size(media) < :max)",
+          ExpressionAttributeValues: { ":empty": [], ":m": [item], ":now": now, ":max": MAX_MEDIA_PER_EXERCISE },
+          ReturnValues: "ALL_NEW",
+          ReturnValuesOnConditionCheckFailure: "ALL_OLD",
+        }),
+      );
+      return { status: "ok", exercise: Exercise.parse(res.Attributes) };
+    } catch (e) {
+      if (e instanceof ConditionalCheckFailedException) return e.Item ? { status: "full" } : { status: "not_found" };
       throw e;
     }
   }

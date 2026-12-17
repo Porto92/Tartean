@@ -8,7 +8,7 @@ import { HttpJwtAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { AccountRecovery, ClientAttributes, Mfa, StringAttribute, UserPool } from "aws-cdk-lib/aws-cognito";
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
-import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
+import { BlockPublicAccess, Bucket, BucketEncryption, HttpMethods } from "aws-cdk-lib/aws-s3";
 import { CfnBudget } from "aws-cdk-lib/aws-budgets";
 import { RetentionDays } from "aws-cdk-lib/aws-logs";
 import { fileURLToPath } from "node:url";
@@ -55,6 +55,18 @@ export class TarteanStack extends Stack {
       versioned: isProd,
       removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
       autoDeleteObjects: !isProd,
+      // Las subidas multiparte que no se completan ocupan espacio sin verse: se abortan al día.
+      lifecycleRules: [{ id: "abortar-subidas-incompletas", abortIncompleteMultipartUploadAfter: Duration.days(1) }],
+      // El navegador sube el vídeo directamente con la URL firmada (PUT).
+      cors: [
+        {
+          allowedOrigins: isProd ? ["https://tartean.app"] : ["http://localhost:5173"],
+          allowedMethods: [HttpMethods.PUT, HttpMethods.GET, HttpMethods.HEAD],
+          allowedHeaders: ["content-type", "content-length"],
+          exposedHeaders: ["ETag"],
+          maxAge: 3000,
+        },
+      ],
     });
 
     // Usuarios. El tenant y el rol viajan en el token y la API los lee de ahí.
@@ -107,6 +119,22 @@ export class TarteanStack extends Stack {
     const health = fn("HealthFn", "health.ts");
     const exercises = fn("ExercisesFn", "exercises.ts");
     table.grantReadWriteData(exercises);
+    // Vídeos de ejercicios: permisos mínimos sobre el bucket, solo bajo tenants/*.
+    const exerciseMedia = fn("ExerciseMediaFn", "exercise-media.ts");
+    // Lee ejercicios y pautas, y escribe al confirmar un vídeo (addMedia).
+    table.grantReadWriteData(exerciseMedia);
+    exerciseMedia.addEnvironment("TARTEAN_MEDIA_BUCKET", media.bucketName);
+    exerciseMedia.addToRolePolicy(
+      new PolicyStatement({ actions: ["s3:PutObject", "s3:GetObject"], resources: [media.arnForObjects("tenants/*")] }),
+    );
+    // Sin s3:ListBucket, HeadObject devuelve 403 en vez de 404 cuando el objeto no existe.
+    exerciseMedia.addToRolePolicy(
+      new PolicyStatement({
+        actions: ["s3:ListBucket"],
+        resources: [media.bucketArn],
+        conditions: { StringLike: { "s3:prefix": ["tenants/*"] } },
+      }),
+    );
     const me = fn("MeFn", "me.ts");
     table.grantReadData(me);
     // Pacientes: crea invitaciones (necesita el user pool para firmar la identidad del servicio, pero no crea usuarios).
@@ -178,6 +206,16 @@ export class TarteanStack extends Stack {
       ["/exercises/{id}/copy", [HttpMethod.POST]],
     ] as const) {
       api.addRoutes({ path, methods: [...methods], integration: exercisesInt, authorizer: jwt });
+    }
+
+    // Vídeos: otra Lambda (con acceso a S3) y todas las rutas con JWT.
+    const mediaInt = new HttpLambdaIntegration("ExerciseMediaInt", exerciseMedia);
+    for (const [path, method] of [
+      ["/exercises/{id}/media/upload-url", HttpMethod.POST],
+      ["/exercises/{id}/media/confirm", HttpMethod.POST],
+      ["/exercises/{id}/media/{index}/url", HttpMethod.GET],
+    ] as const) {
+      api.addRoutes({ path, methods: [method], integration: mediaInt, authorizer: jwt });
     }
 
     // Pautas y plantillas de pauta.
