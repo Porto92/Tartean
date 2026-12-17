@@ -4,6 +4,7 @@ Plataforma para que fisioterapeutas (y más adelante psicólogos) acompañen a s
 
 - **Especificación del producto:** [documento de especificación](https://claude.ai/artifact/6Xw6XhzckeEJi7PSfZ23Bs)
 - **Sistema de diseño:** [Tartean design system](https://claude.ai/artifact/BARgY5zZCaep9Qz38eydeV)
+- **Copias en el repo:** [especificación](docs/especificacion.md) · [sistema de diseño](docs/marca/sistema-de-diseno.md) · [arquitectura](docs/arquitectura.md)
 
 ## Estructura
 
