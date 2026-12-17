@@ -1,13 +1,14 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { BookOpenIcon, ChatBubbleLeftRightIcon, UsersIcon } from "@heroicons/react/24/outline";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/useTheme";
 import { Button } from "../ui";
 import { BrandLogo } from "../ui/BrandLogo";
 
 const NAV = [
-  { to: "/pacientes", label: "Pacientes" },
-  { to: "/ejercicios", label: "Ejercicios" },
-  { to: "/mensajes", label: "Mensajes" },
+  { to: "/pacientes", label: "Pacientes", Icon: UsersIcon },
+  { to: "/ejercicios", label: "Ejercicios", Icon: BookOpenIcon },
+  { to: "/mensajes", label: "Mensajes", Icon: ChatBubbleLeftRightIcon },
 ];
 
 export function AppLayout() {
@@ -28,6 +29,7 @@ export function AppLayout() {
             {NAV.map((item) => (
               <li key={item.to}>
                 <NavLink to={item.to} className={({ isActive }) => (isActive ? "nav-link nav-link-active" : "nav-link")}>
+                  <item.Icon width={24} height={24} aria-hidden="true" />
                   {item.label}
                 </NavLink>
               </li>
