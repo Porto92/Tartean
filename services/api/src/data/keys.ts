@@ -7,6 +7,9 @@
  *
  * | Entidad    | PK                    | SK                                   | GSI1PK                       | GSI1SK            |
  * |------------|-----------------------|--------------------------------------|------------------------------|-------------------|
+ * | Tenant     | TENANT#t              | META                                 |                              |                   |
+ * | Profesional| TENANT#t              | PROFESSIONAL#pro                     |                              |                   |
+ * | Invitación | TENANT#t              | INVITATION#inv                       |                              |                   |
  * | Paciente   | TENANT#t              | PATIENT#p                            |                              |                   |
  * | Ejercicio  | TENANT#t              | EXERCISE#e                           | TENANT#t#ZONE#<zona>         | EXERCISE#e        |
  * | Pauta      | TENANT#t#PATIENT#p    | PLAN#pl#V#<versión 6 dígitos>        |                              |                   |
@@ -24,6 +27,21 @@ function assertSafe(part: string, label: string): string {
 }
 
 export const tenantPk = (tenantId: string) => `TENANT${SEP}${assertSafe(tenantId, "tenantId")}`;
+
+export const tenantMetaKey = (tenantId: string) => ({
+  PK: tenantPk(tenantId),
+  SK: "META",
+});
+
+export const professionalKey = (tenantId: string, professionalId: string) => ({
+  PK: tenantPk(tenantId),
+  SK: `PROFESSIONAL${SEP}${assertSafe(professionalId, "professionalId")}`,
+});
+
+export const invitationKey = (tenantId: string, invitationId: string) => ({
+  PK: tenantPk(tenantId),
+  SK: `INVITATION${SEP}${assertSafe(invitationId, "invitationId")}`,
+});
 
 export const patientKey = (tenantId: string, patientId: string) => ({
   PK: tenantPk(tenantId),

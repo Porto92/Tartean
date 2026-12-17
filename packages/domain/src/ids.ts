@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 /** Identificadores con prefijo: se leen en logs y no se confunden entre entidades. */
-export type IdPrefix = "ten" | "pro" | "pat" | "exe" | "pla" | "fbk" | "msg" | "ses";
+export type IdPrefix = "ten" | "pro" | "pat" | "exe" | "pla" | "fbk" | "msg" | "ses" | "inv";
 
 export function newId(prefix: IdPrefix): string {
   return `${prefix}_${randomUUID().replace(/-/g, "")}`;

@@ -44,6 +44,45 @@ describe("TarteanStack", () => {
     dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /exercises", AuthorizationType: "JWT" });
   });
 
+  it("el cliente de la app no puede escribir tenant, perfil ni rol", () => {
+    const client = dev.findResources("AWS::Cognito::UserPoolClient");
+    const props = Object.values(client)[0]!.Properties;
+    expect(props.WriteAttributes).toEqual(expect.arrayContaining(["email", "name"]));
+    expect(props.WriteAttributes.some((a: string) => a.startsWith("custom:"))).toBe(false);
+    expect(props.ReadAttributes).toEqual(expect.arrayContaining(["custom:tenantId", "custom:profileId", "custom:role"]));
+  });
+
+  it("tenant y perfil son inmutables en el user pool", () => {
+    dev.hasResourceProperties("AWS::Cognito::UserPool", {
+      Schema: Match.arrayWith([
+        Match.objectLike({ Name: "tenantId", Mutable: false }),
+        Match.objectLike({ Name: "profileId", Mutable: false }),
+      ]),
+    });
+  });
+
+  it("/me e invitar requieren JWT; aceptar invitación es pública", () => {
+    dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /me", AuthorizationType: "JWT" });
+    dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "POST /invitations", AuthorizationType: "JWT" });
+    dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "POST /invitations/accept", AuthorizationType: "NONE" });
+  });
+
+  it("la API tiene límite de peticiones", () => {
+    dev.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
+      StageName: "$default",
+      DefaultRouteSettings: { ThrottlingRateLimit: 20, ThrottlingBurstLimit: 40 },
+    });
+  });
+
+  it("solo la función de aceptar invitaciones puede crear usuarios en Cognito", () => {
+    const policies = dev.findResources("AWS::IAM::Policy");
+    const withCreate = Object.entries(policies).filter(([, p]) =>
+      JSON.stringify(p.Properties.PolicyDocument).includes("cognito-idp:AdminCreateUser"),
+    );
+    expect(withCreate).toHaveLength(1);
+    expect(withCreate[0]![0]).toContain("InvitationsAcceptFn");
+  });
+
   it("crea la alarma de presupuesto", () => {
     dev.resourceCountIs("AWS::Budgets::Budget", 1);
   });
