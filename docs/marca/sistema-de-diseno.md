@@ -47,7 +47,7 @@ Rosa orquídea y melocotón, sobre fondos lavanda casi blancos, con ciruela como
 
 ## Forma y espacio
 
-- Todo lo pulsable es píldora (`radius-pill`): botones, chips, escala de feedback.
+- Todo lo pulsable es píldora (`radius-pill`): botones, chips, escala de feedback. Chips y puntos de la escala miden al menos 44 px de alto.
 - Tarjetas con `radius-lg` (28 px) y `shadow-soft`; nunca bordes laterales de color.
 - Margen de pantalla en móvil `space-4`; padding de tarjeta `space-6`; entre secciones `space-8`. Ante la duda, más aire.
 - Objetivos táctiles de 44 px como mínimo.
@@ -59,7 +59,12 @@ Rosa orquídea y melocotón, sobre fondos lavanda casi blancos, con ciruela como
 
 ## Iconos
 
-Iconos de trazo redondeado de 1,75 px, 24 px de caja, en `ink` o `orchid`. Pendiente de elegir librería (propuesta: Lucide, licencia ISC, que encaja con el trazo redondeado de DM Sans).
+Librería: **Heroicons** (licencia MIT), de trazo redondeado que encaja con DM Sans.
+
+- **Outline 24** para navegación y acciones; **solid 20** en espacios pequeños (chips, etiquetas, estados).
+- Color `ink` por defecto; `orchid-strong` en el elemento activo o la acción principal; los estados (`success`, `warning`, `danger`) siempre con texto al lado.
+- Web: paquete `@heroicons/react`. App: los mismos SVG de Heroicons con `react-native-svg`, para que web y app usen exactamente los mismos iconos.
+- Iconos decorativos ocultos al lector de pantalla; un botón solo con icono lleva etiqueta accesible en castellano ("Cerrar", "Editar ejercicio").
 
 ## Accesibilidad
 
@@ -78,7 +83,6 @@ Definidos en el sistema de diseño vivo (con vista previa interactiva). Se imple
 
 ## Pendiente
 
-- Librería de iconos.
 - Personaje cartoon para los ejercicios.
 - Componentes de la web del profesional (tablas de pacientes, gráficas de evolución).
 
