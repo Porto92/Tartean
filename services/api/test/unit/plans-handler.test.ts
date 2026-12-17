@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { CATALOG_TENANT_ID, newId, type Plan, type PlanTemplate } from "@tartean/domain";
-import { makePlansHandler, type ExerciseLookup, type PatientDirectory } from "../../src/handlers/plans.js";
+import { makePlansHandler, patientDirectory, type ExerciseLookup, type PatientDirectory } from "../../src/handlers/plans.js";
 import { PlanVersionConflictError, type CurrentPlanPointer, type PlansStore } from "../../src/data/plans-repository.js";
 
 /** Almacén en memoria con las mismas reglas que el repositorio real (versiones inmutables, puntero condicional). */
@@ -149,5 +149,15 @@ describe("handler de pautas", () => {
 
   it("identificadores mal formados → 400", async () => {
     expect((await run(ev("GET /patients/{id}/plans/current", { id: "pat_1#X" }))).status).toBe(400);
+  });
+
+  it("patientDirectory: existe si está en el tenant y no de alta clínica", async () => {
+    const base = { tenantId: A, patientId, name: "Paciente Ficticia", fictitious: true, createdAt: "2026-12-17T10:00:00Z" };
+    const dir = (status?: "invitado" | "activo" | "alta") =>
+      patientDirectory({ get: async () => (status ? ({ ...base, status } as never) : undefined) });
+    expect(await dir("activo").exists(A, patientId)).toBe(true);
+    expect(await dir("invitado").exists(A, patientId)).toBe(true);
+    expect(await dir("alta").exists(A, patientId)).toBe(false);
+    expect(await dir().exists(A, patientId)).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import { CATALOG_TENANT_ID, newId, Plan, PlanBody, PlanTemplate, PlanTemplateBod
 import { createDocumentClient, tableName } from "../data/client.js";
 import { ExercisesRepository } from "../data/exercises-repository.js";
 import { PlansRepository, PlanVersionConflictError, type PlansStore } from "../data/plans-repository.js";
+import { PatientsRepository } from "../data/patients-repository.js";
 import { authFromEvent, requireRole, type AuthContext } from "../http/auth.js";
 import { handleErrors, parseJsonBody } from "../http/handle.js";
 import { json, problem } from "../http/response.js";
@@ -16,15 +17,19 @@ export interface ExerciseLookup {
   get(tenantId: string, exerciseId: string): Promise<{ archived?: boolean } | undefined>;
 }
 
-/**
- * Comprueba que el paciente existe en el tenant.
- * TODO(#3): implementación real con PatientsRepository cuando se fusione la API de pacientes.
- * Mientras tanto, las claves ya impiden tocar pacientes de otro tenant.
- */
+/** Comprueba que el paciente existe en el tenant y no está de alta clínica. */
 export interface PatientDirectory {
   exists(tenantId: string, patientId: string): Promise<boolean>;
 }
-const provisionalPatients: PatientDirectory = { exists: async () => true };
+
+export function patientDirectory(repo: Pick<PatientsRepository, "get">): PatientDirectory {
+  return {
+    async exists(tenantId, patientId) {
+      const p = await repo.get(tenantId, patientId);
+      return !!p && p.status !== "alta";
+    },
+  };
+}
 
 export interface PlansDeps {
   plans: PlansStore;
@@ -123,6 +128,7 @@ export function makePlansHandler(deps: PlansDeps) {
         if (route === "PUT /patients/{id}/plans/{planId}") {
           requireRole(auth, "profesional", "admin_clinica");
           const planId = PlanId.parse(event.pathParameters?.planId);
+          if (!(await deps.patients.exists(auth.tenantId, patientId))) throw new NotFound();
           const body = PlanVersionBody.parse(parseJsonBody(event.body));
           const pointer = await deps.plans.getCurrentPointer(auth.tenantId, patientId);
           if (!pointer || pointer.planId !== planId) throw new NotFound();
@@ -167,7 +173,7 @@ export const handler = (event: APIGatewayProxyEventV2WithJWTAuthorizer) => {
     real = makePlansHandler({
       plans: new PlansRepository(db, table),
       exercises: new ExercisesRepository(db, table),
-      patients: provisionalPatients,
+      patients: patientDirectory(new PatientsRepository(db, table)),
     });
   }
   return real(event);
