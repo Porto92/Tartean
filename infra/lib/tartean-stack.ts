@@ -3,10 +3,11 @@ import type { Construct } from "constructs";
 import { AttributeType, BillingMode, StreamViewType, Table, TableEncryption } from "aws-cdk-lib/aws-dynamodb";
 import { Architecture, Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
-import { CorsHttpMethod, HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
+import { CorsHttpMethod, HttpApi, HttpMethod, HttpStage } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpJwtAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
-import { AccountRecovery, Mfa, StringAttribute, UserPool } from "aws-cdk-lib/aws-cognito";
+import { AccountRecovery, ClientAttributes, Mfa, StringAttribute, UserPool } from "aws-cdk-lib/aws-cognito";
+import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
 import { CfnBudget } from "aws-cdk-lib/aws-budgets";
 import { RetentionDays } from "aws-cdk-lib/aws-logs";
@@ -63,24 +64,35 @@ export class TarteanStack extends Stack {
       signInAliases: { email: true },
       mfa: isProd ? Mfa.REQUIRED : Mfa.OPTIONAL,
       mfaSecondFactor: { otp: true, sms: false },
-      passwordPolicy: { minLength: 12 },
+      // Misma política que valida la API (packages/domain/src/auth.ts → Password).
+      passwordPolicy: { minLength: 12, requireLowercase: true, requireUppercase: true, requireDigits: true, requireSymbols: false },
       accountRecovery: AccountRecovery.EMAIL_ONLY,
       customAttributes: {
         tenantId: new StringAttribute({ mutable: false }),
+        profileId: new StringAttribute({ mutable: false }),
         role: new StringAttribute({ mutable: true }),
       },
       removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
+    // Los clientes solo pueden escribir atributos estándar: tenant, perfil y rol los pone el servidor.
+    const clientWritable = new ClientAttributes().withStandardAttributes({ email: true, fullname: true });
+    const clientReadable = new ClientAttributes()
+      .withStandardAttributes({ email: true, emailVerified: true, fullname: true })
+      .withCustomAttributes("tenantId", "profileId", "role");
     const webClient = users.addClient("WebClient", {
+      readAttributes: clientReadable,
+      writeAttributes: clientWritable,
+      preventUserExistenceErrors: true,
       authFlows: { userSrp: true },
       accessTokenValidity: Duration.hours(1),
       idTokenValidity: Duration.hours(1),
       refreshTokenValidity: Duration.days(30),
     });
 
-    const fn = (name: string, entry: string) => {
+    const fn = (name: string, entry: string, handler = "handler") => {
       const f = new NodejsFunction(this, name, {
         entry: join(handlers, entry),
+        handler,
         runtime: Runtime.NODEJS_20_X,
         architecture: Architecture.ARM_64,
         memorySize: 256,
@@ -95,17 +107,54 @@ export class TarteanStack extends Stack {
     const health = fn("HealthFn", "health.ts");
     const exercises = fn("ExercisesFn", "exercises.ts");
     table.grantReadWriteData(exercises);
+    const me = fn("MeFn", "me.ts");
+    table.grantReadData(me);
+    const invitationsCreate = fn("InvitationsCreateFn", "invitations.ts", "create");
+    const invitationsAccept = fn("InvitationsAcceptFn", "invitations.ts", "accept");
+    for (const f of [invitationsCreate, invitationsAccept]) {
+      table.grantReadWriteData(f);
+      f.addEnvironment("TARTEAN_USER_POOL_ID", users.userPoolId);
+    }
+    // Solo la activación de invitaciones crea usuarios en Cognito.
+    invitationsAccept.addToRolePolicy(
+      new PolicyStatement({
+        actions: ["cognito-idp:AdminCreateUser", "cognito-idp:AdminSetUserPassword"],
+        resources: [users.userPoolArn],
+      }),
+    );
 
     const api = new HttpApi(this, "Api", {
       apiName: `tartean-${props.stage}`,
+      createDefaultStage: false,
       corsPreflight: {
         allowOrigins: isProd ? ["https://tartean.app"] : ["http://localhost:5173"],
         allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.PUT, CorsHttpMethod.DELETE],
         allowHeaders: ["authorization", "content-type"],
       },
     });
+    // Límite de peticiones en toda la API (frena fuerza bruta contra la ruta pública de invitaciones).
+    new HttpStage(this, "DefaultStage", {
+      httpApi: api,
+      stageName: "$default",
+      autoDeploy: true,
+      throttle: { rateLimit: 20, burstLimit: 40 },
+    });
     const jwt = new HttpJwtAuthorizer("Jwt", users.userPoolProviderUrl, {
       jwtAudience: [webClient.userPoolClientId],
+    });
+
+    api.addRoutes({ path: "/me", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("MeInt", me), authorizer: jwt });
+    api.addRoutes({
+      path: "/invitations",
+      methods: [HttpMethod.POST],
+      integration: new HttpLambdaIntegration("InvitationsCreateInt", invitationsCreate),
+      authorizer: jwt,
+    });
+    // Pública: el paciente todavía no tiene cuenta.
+    api.addRoutes({
+      path: "/invitations/accept",
+      methods: [HttpMethod.POST],
+      integration: new HttpLambdaIntegration("InvitationsAcceptInt", invitationsAccept),
     });
 
     api.addRoutes({ path: "/health", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("HealthInt", health) });

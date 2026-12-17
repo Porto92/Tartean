@@ -34,7 +34,7 @@ export const handler = async (event: APIGatewayProxyEventV2WithJWTAuthorizer) =>
         ...body,
         tenantId: auth.tenantId,
         exerciseId: newId("exe"),
-        createdBy: auth.userId,
+        createdBy: auth.profileId,
         createdAt: now,
         updatedAt: now,
       });
