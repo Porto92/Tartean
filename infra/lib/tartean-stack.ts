@@ -109,6 +109,12 @@ export class TarteanStack extends Stack {
     table.grantReadWriteData(exercises);
     const me = fn("MeFn", "me.ts");
     table.grantReadData(me);
+    // Pacientes: crea invitaciones (necesita el user pool para firmar la identidad del servicio, pero no crea usuarios).
+    const patients = fn("PatientsFn", "patients.ts");
+    table.grantReadWriteData(patients);
+    patients.addEnvironment("TARTEAN_USER_POOL_ID", users.userPoolId);
+    // Mientras el MVP sea solo con datos ficticios, la API rechaza pacientes sin fictitious: true.
+    patients.addEnvironment("TARTEAN_FICTITIOUS_ONLY", "true");
     const invitationsCreate = fn("InvitationsCreateFn", "invitations.ts", "create");
     const invitationsAccept = fn("InvitationsAcceptFn", "invitations.ts", "accept");
     for (const f of [invitationsCreate, invitationsAccept]) {
@@ -128,7 +134,7 @@ export class TarteanStack extends Stack {
       createDefaultStage: false,
       corsPreflight: {
         allowOrigins: isProd ? ["https://tartean.app"] : ["http://localhost:5173"],
-        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.PUT, CorsHttpMethod.DELETE],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.PUT, CorsHttpMethod.DELETE, CorsHttpMethod.PATCH],
         allowHeaders: ["authorization", "content-type"],
       },
     });
@@ -172,6 +178,17 @@ export class TarteanStack extends Stack {
       ["/exercises/{id}/copy", [HttpMethod.POST]],
     ] as const) {
       api.addRoutes({ path, methods: [...methods], integration: exercisesInt, authorizer: jwt });
+    }
+
+    // Pacientes: mismo handler, enruta por routeKey. Todas con JWT.
+    const patientsInt = new HttpLambdaIntegration("PatientsInt", patients);
+    for (const [path, methods] of [
+      ["/patients", [HttpMethod.GET, HttpMethod.POST]],
+      ["/patients/{id}", [HttpMethod.GET, HttpMethod.PATCH]],
+      ["/patients/{id}/discharge", [HttpMethod.POST]],
+      ["/patients/{id}/invitations", [HttpMethod.POST]],
+    ] as const) {
+      api.addRoutes({ path, methods: [...methods], integration: patientsInt, authorizer: jwt });
     }
 
     // Alarma de gasto: avisa al 80 % del presupuesto mensual.

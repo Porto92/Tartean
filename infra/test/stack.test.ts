@@ -89,6 +89,22 @@ describe("TarteanStack", () => {
     },
   );
 
+  it.each(["GET /patients", "POST /patients", "GET /patients/{id}", "PATCH /patients/{id}", "POST /patients/{id}/discharge", "POST /patients/{id}/invitations"])(
+    "la ruta %s de pacientes lleva JWT",
+    (routeKey) => {
+      dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: routeKey, AuthorizationType: "JWT" });
+      prod.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: routeKey, AuthorizationType: "JWT" });
+    },
+  );
+
+  it("la función de pacientes solo admite pacientes ficticios en dev y prod", () => {
+    for (const t of [dev, prod]) {
+      const fns = Object.entries(t.findResources("AWS::Lambda::Function")).filter(([id]) => id.startsWith("PatientsFn"));
+      expect(fns).toHaveLength(1);
+      expect(fns[0]![1].Properties.Environment.Variables.TARTEAN_FICTITIOUS_ONLY).toBe("true");
+    }
+  });
+
   it("crea la alarma de presupuesto", () => {
     dev.resourceCountIs("AWS::Budgets::Budget", 1);
   });
