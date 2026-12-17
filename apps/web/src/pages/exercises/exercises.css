@@ -24,9 +24,9 @@
 .detail-block { background: var(--surface-raised); border-radius: var(--radius-lg); box-shadow: var(--shadow-soft); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .detail-list { margin: 0; padding-left: var(--space-6); display: flex; flex-direction: column; gap: var(--space-2); }
 .detail-materials { margin-top: 0; }
-.facts { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-6); }
-.facts dt { color: var(--ink-muted); font-weight: 500; }
-.facts dd { margin: 0; }
+.exercise-facts { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-6); }
+.exercise-facts dt { color: var(--ink-muted); font-weight: 500; }
+.exercise-facts dd { margin: 0; }
 .video-preview { width: 100%; max-height: 420px; border-radius: var(--radius-md); background: var(--mauve); }
 .confirm-panel { background: var(--peach-soft); border-radius: var(--radius-lg); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); max-width: 560px; }
 
