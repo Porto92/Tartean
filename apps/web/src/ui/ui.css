@@ -1,0 +1,44 @@
+/* Componentes del sistema de diseño de Tartean. Solo tokens de @tartean/design-tokens. */
+
+/* Button */
+.tt-btn { font-family: var(--font-sans); font-size: 15px; font-weight: 500; line-height: 20px; border-radius: var(--radius-pill); border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); transition: background-color 200ms ease-out, box-shadow 200ms ease-out; }
+.tt-btn-md { min-height: 44px; padding: 0 var(--space-6); }
+.tt-btn-lg { min-height: 52px; padding: 0 var(--space-8); font-size: 16px; }
+.tt-btn-primary { background: var(--orchid-strong); color: var(--on-orchid); box-shadow: var(--shadow-soft); }
+.tt-btn-primary:hover { background: var(--orchid); }
+.tt-btn-secondary { background: var(--surface-raised); color: var(--ink); border-color: var(--line-strong); }
+.tt-btn-secondary:hover { background: var(--surface-200); }
+.tt-btn-ghost { background: transparent; color: var(--orchid-strong); }
+.tt-btn-ghost:hover { background: var(--orchid-soft); }
+.tt-btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
+.tt-btn:focus-visible, .tt-chip:focus-visible, .tt-card-play:focus-visible, .tt-scale-dot:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--surface-100), 0 0 0 4px var(--focus); }
+
+/* Chip */
+.tt-chip { font-family: var(--font-sans); font-size: 14px; font-weight: 500; line-height: 20px; min-height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid var(--line-strong); background: var(--surface-raised); color: var(--ink); cursor: pointer; }
+.tt-chip-selected { background: var(--orchid-strong); border-color: var(--orchid-strong); color: var(--on-orchid); }
+
+/* ExerciseCard */
+.tt-card { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); padding: var(--space-6); border-radius: var(--radius-lg); box-shadow: var(--shadow-soft); max-width: 420px; box-sizing: border-box; }
+.tt-card-mauve { background: var(--mauve); color: var(--on-mauve); }
+.tt-card-peach { background: var(--peach); color: var(--on-peach); }
+.tt-card-light { background: var(--surface-raised); color: var(--ink); }
+.tt-card-body { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.tt-card-zone { margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .02em; text-transform: uppercase; }
+.tt-card-title { margin: 0; font-family: var(--font-serif); font-weight: 500; font-size: 24px; line-height: 30px; }
+.tt-card-meta { margin: 0; display: flex; gap: var(--space-3); font-size: 14px; line-height: 20px; }
+.tt-card-materials { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.tt-card-materials li { font-size: 12px; line-height: 16px; font-weight: 500; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); border: 1px solid currentColor; }
+.tt-card-play { flex: none; width: 52px; height: 52px; border-radius: var(--radius-pill); border: 0; background: var(--surface-raised); color: var(--orchid-strong); display: grid; place-items: center; cursor: pointer; box-shadow: var(--shadow-float); }
+.tt-card-status { margin: 0; flex: none; font-size: 14px; font-weight: 500; padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--success); }
+
+/* FeedbackScale */
+.tt-scale { border: 0; margin: 0; padding: 0; min-width: 0; max-width: 520px; }
+.tt-scale-label { font-family: var(--font-serif); font-size: 20px; line-height: 26px; font-weight: 500; color: var(--ink); padding: 0; margin-bottom: var(--space-4); }
+.tt-scale-row { display: flex; flex-wrap: wrap; gap: var(--space-1); justify-content: space-between; }
+.tt-scale-dot { flex: 1 1 0; min-width: 44px; height: 44px; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); background: var(--surface-raised); color: var(--ink); font-family: var(--font-sans); font-size: 15px; font-weight: 500; cursor: pointer; padding: 0; transition: background-color 200ms ease-out; }
+.tt-scale-on { background: var(--orchid-strong); border-color: var(--orchid-strong); color: var(--on-orchid); }
+.tt-scale-ends { display: flex; justify-content: space-between; margin-top: var(--space-2); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tt-btn, .tt-scale-dot { transition: none; }
+}

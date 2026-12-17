@@ -5,8 +5,8 @@
   "description": "Plataforma de seguimiento terapéutico entre sesiones",
   "workspaces": [
     "packages/*",
-    "services/*",
     "apps/*",
+    "services/*",
     "infra"
   ],
   "engines": {
