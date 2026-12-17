@@ -35,8 +35,11 @@ export const exerciseKey = (tenantId: string, exerciseId: string) => ({
   SK: `EXERCISE${SEP}${assertSafe(exerciseId, "exerciseId")}`,
 });
 
+export const exerciseZonePk = (tenantId: string, bodyZone: string) =>
+  `${tenantPk(tenantId)}${SEP}ZONE${SEP}${assertSafe(normalizeZone(bodyZone), "bodyZone")}`;
+
 export const exerciseZoneIndex = (tenantId: string, bodyZone: string, exerciseId: string) => ({
-  GSI1PK: `${tenantPk(tenantId)}${SEP}ZONE${SEP}${assertSafe(normalizeZone(bodyZone), "bodyZone")}`,
+  GSI1PK: exerciseZonePk(tenantId, bodyZone),
   GSI1SK: `EXERCISE${SEP}${assertSafe(exerciseId, "exerciseId")}`,
 });
 
