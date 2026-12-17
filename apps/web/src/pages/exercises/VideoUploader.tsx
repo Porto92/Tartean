@@ -88,7 +88,7 @@ export function VideoUploader({ exerciseId, initialFile, onUploaded, onSkip }: V
 
   return (
     <div className="video-uploader">
-      <label className={`tt-btn tt-btn-secondary video-pick${busy ? " is-disabled" : ""}`}>
+      <label className={`tt-btn tt-btn-secondary tt-btn-md video-pick${busy ? " is-disabled" : ""}`}>
         <ArrowUpTrayIcon width={24} height={24} aria-hidden="true" />
         <span>Elegir vídeo</span>
         <input type="file" className="visually-hidden" accept=".mp4,.mov,video/mp4,video/quicktime" onChange={onPick} disabled={busy} />

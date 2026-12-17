@@ -169,7 +169,7 @@ export function ExerciseDetailPage() {
           <h2 id="sec-datos" className="title-sm">
             Datos
           </h2>
-          <dl className="facts">
+          <dl className="exercise-facts">
             <dt>Dificultad</dt>
             <dd>{DIFFICULTY_LABELS[exercise.difficulty]}</dd>
             {exercise.goal ? (
