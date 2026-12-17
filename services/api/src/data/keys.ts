@@ -90,3 +90,19 @@ export function normalizeZone(zone: string): string {
     .toLowerCase()
     .replace(/\s+/g, "-");
 }
+
+/** Puntero a la versión vigente de la pauta de un paciente (una pauta activa por paciente). */
+export const currentPlanKey = (tenantId: string, patientId: string) => ({
+  PK: patientPk(tenantId, patientId),
+  SK: "PLAN_CURRENT",
+});
+
+/** Prefijo de SK para listar las versiones de una pauta en orden. */
+export const planVersionsPrefix = (planId: string) => `PLAN${SEP}${assertSafe(planId, "planId")}${SEP}V${SEP}`;
+
+export const planTemplateKey = (tenantId: string, templateId: string) => ({
+  PK: tenantPk(tenantId),
+  SK: `PLAN_TEMPLATE${SEP}${assertSafe(templateId, "templateId")}`,
+});
+
+export const PLAN_TEMPLATE_PREFIX = `PLAN_TEMPLATE${SEP}`;

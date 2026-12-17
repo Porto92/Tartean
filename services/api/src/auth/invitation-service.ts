@@ -22,11 +22,17 @@ export interface Clock {
 }
 const systemClock: Clock = { now: () => new Date() };
 
+/** Paso opcional tras crear la cuenta (p. ej. marcar al paciente como activo). */
+export interface OnInvitationAccepted {
+  onAccepted(invitation: { tenantId: string; patientId: string }): Promise<void>;
+}
+
 export class InvitationService {
   constructor(
     private readonly store: InvitationsStore,
     private readonly identity: IdentityProvider,
     private readonly clock: Clock = systemClock,
+    private readonly hooks?: OnInvitationAccepted,
   ) {}
 
   /** Crea una invitación para un paciente del tenant y devuelve el token (solo se muestra una vez). */
@@ -79,6 +85,13 @@ export class InvitationService {
       // la invitación vuelve a quedar disponible para reintentar.
       await this.store.release(invitation.tenantId, invitation.invitationId);
       throw err;
+    }
+    // La cuenta ya existe: si activar al paciente falla, no se deshace nada ni se hace fallar al paciente
+    // (no podría reintentar: la invitación ya está usada). Queda registrado para repararlo.
+    try {
+      await this.hooks?.onAccepted({ tenantId: invitation.tenantId, patientId: invitation.patientId });
+    } catch (err) {
+      console.error("No se pudo activar al paciente tras aceptar la invitación", err);
     }
     return { email: invitation.email };
   }

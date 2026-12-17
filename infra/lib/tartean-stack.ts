@@ -121,15 +121,28 @@ export class TarteanStack extends Stack {
     table.grantReadWriteData(exercises);
     // Vídeos de ejercicios: permisos mínimos sobre el bucket, solo bajo tenants/*.
     const exerciseMedia = fn("ExerciseMediaFn", "exercise-media.ts");
-    table.grantReadData(exerciseMedia);
+    // Lee ejercicios y pautas, y escribe al confirmar un vídeo (addMedia).
+    table.grantReadWriteData(exerciseMedia);
     exerciseMedia.addEnvironment("TARTEAN_MEDIA_BUCKET", media.bucketName);
     exerciseMedia.addToRolePolicy(
       new PolicyStatement({ actions: ["s3:PutObject", "s3:GetObject"], resources: [media.arnForObjects("tenants/*")] }),
     );
     // Sin s3:ListBucket, HeadObject devuelve 403 en vez de 404 cuando el objeto no existe.
-    exerciseMedia.addToRolePolicy(new PolicyStatement({ actions: ["s3:ListBucket"], resources: [media.bucketArn] }));
+    exerciseMedia.addToRolePolicy(
+      new PolicyStatement({
+        actions: ["s3:ListBucket"],
+        resources: [media.bucketArn],
+        conditions: { StringLike: { "s3:prefix": ["tenants/*"] } },
+      }),
+    );
     const me = fn("MeFn", "me.ts");
     table.grantReadData(me);
+    // Pacientes: crea invitaciones (necesita el user pool para firmar la identidad del servicio, pero no crea usuarios).
+    const patients = fn("PatientsFn", "patients.ts");
+    table.grantReadWriteData(patients);
+    patients.addEnvironment("TARTEAN_USER_POOL_ID", users.userPoolId);
+    // Mientras el MVP sea solo con datos ficticios, la API rechaza pacientes sin fictitious: true.
+    patients.addEnvironment("TARTEAN_FICTITIOUS_ONLY", "true");
     const invitationsCreate = fn("InvitationsCreateFn", "invitations.ts", "create");
     const invitationsAccept = fn("InvitationsAcceptFn", "invitations.ts", "accept");
     for (const f of [invitationsCreate, invitationsAccept]) {
@@ -149,7 +162,7 @@ export class TarteanStack extends Stack {
       createDefaultStage: false,
       corsPreflight: {
         allowOrigins: isProd ? ["https://tartean.app"] : ["http://localhost:5173"],
-        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.PUT, CorsHttpMethod.DELETE],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.PUT, CorsHttpMethod.DELETE, CorsHttpMethod.PATCH],
         allowHeaders: ["authorization", "content-type"],
       },
     });
@@ -203,6 +216,31 @@ export class TarteanStack extends Stack {
       ["/exercises/{id}/media/{index}/url", HttpMethod.GET],
     ] as const) {
       api.addRoutes({ path, methods: [method], integration: mediaInt, authorizer: jwt });
+    }
+
+    // Pautas y plantillas de pauta.
+    const plans = fn("PlansFn", "plans.ts");
+    table.grantReadWriteData(plans);
+    const plansInt = new HttpLambdaIntegration("PlansInt", plans);
+    for (const [path, methods] of [
+      ["/plan-templates", [HttpMethod.GET, HttpMethod.POST]],
+      ["/patients/{id}/plans", [HttpMethod.POST]],
+      ["/patients/{id}/plans/current", [HttpMethod.GET]],
+      ["/patients/{id}/plans/{planId}", [HttpMethod.PUT]],
+      ["/patients/{id}/plans/{planId}/versions", [HttpMethod.GET]],
+    ] as const) {
+      api.addRoutes({ path, methods: [...methods], integration: plansInt, authorizer: jwt });
+    }
+
+    // Pacientes: mismo handler, enruta por routeKey. Todas con JWT.
+    const patientsInt = new HttpLambdaIntegration("PatientsInt", patients);
+    for (const [path, methods] of [
+      ["/patients", [HttpMethod.GET, HttpMethod.POST]],
+      ["/patients/{id}", [HttpMethod.GET, HttpMethod.PATCH]],
+      ["/patients/{id}/discharge", [HttpMethod.POST]],
+      ["/patients/{id}/invitations", [HttpMethod.POST]],
+    ] as const) {
+      api.addRoutes({ path, methods: [...methods], integration: patientsInt, authorizer: jwt });
     }
 
     // Alarma de gasto: avisa al 80 % del presupuesto mensual.

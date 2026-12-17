@@ -89,6 +89,22 @@ describe("TarteanStack", () => {
     },
   );
 
+  it.each(["GET /patients", "POST /patients", "GET /patients/{id}", "PATCH /patients/{id}", "POST /patients/{id}/discharge", "POST /patients/{id}/invitations"])(
+    "la ruta %s de pacientes lleva JWT",
+    (routeKey) => {
+      dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: routeKey, AuthorizationType: "JWT" });
+      prod.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: routeKey, AuthorizationType: "JWT" });
+    },
+  );
+
+  it("la función de pacientes solo admite pacientes ficticios en dev y prod", () => {
+    for (const t of [dev, prod]) {
+      const fns = Object.entries(t.findResources("AWS::Lambda::Function")).filter(([id]) => id.startsWith("PatientsFn"));
+      expect(fns).toHaveLength(1);
+      expect(fns[0]![1].Properties.Environment.Variables.TARTEAN_FICTITIOUS_ONLY).toBe("true");
+    }
+  });
+
   it("crea la alarma de presupuesto", () => {
     dev.resourceCountIs("AWS::Budgets::Budget", 1);
   });
@@ -126,10 +142,35 @@ describe("TarteanStack", () => {
       expect(JSON.stringify(objectStmt.Resource)).toContain("/tenants/*");
     });
 
+    it("ListBucket limitado al prefijo tenants/", () => {
+      const statements = Object.values(dev.findResources("AWS::IAM::Policy"))
+        .flatMap((p) => p.Properties.PolicyDocument.Statement as { Action: string | string[]; Condition?: unknown }[])
+        .filter((st) => [st.Action].flat().includes("s3:ListBucket"));
+      expect(statements).toHaveLength(1);
+      expect(statements[0]!.Condition).toEqual({ StringLike: { "s3:prefix": ["tenants/*"] } });
+    });
+
+    it("la Lambda de vídeos puede escribir en la tabla para registrar el vídeo confirmado", () => {
+      const policies = dev.findResources("AWS::IAM::Policy");
+      const mediaPolicy = Object.entries(policies).find(([id]) => id.includes("ExerciseMediaFn"))!;
+      expect(JSON.stringify(mediaPolicy[1].Properties.PolicyDocument)).toContain("dynamodb:UpdateItem");
+    });
+
     it("la Lambda recibe el nombre del bucket", () => {
       dev.hasResourceProperties("AWS::Lambda::Function", {
         Environment: { Variables: Match.objectLike({ TARTEAN_MEDIA_BUCKET: Match.anyValue() }) },
       });
     });
+  });
+
+  it.each([
+    "GET /plan-templates",
+    "POST /plan-templates",
+    "POST /patients/{id}/plans",
+    "GET /patients/{id}/plans/current",
+    "PUT /patients/{id}/plans/{planId}",
+    "GET /patients/{id}/plans/{planId}/versions",
+  ])("la ruta de pautas %s lleva JWT", (routeKey) => {
+    dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: routeKey, AuthorizationType: "JWT" });
   });
 });

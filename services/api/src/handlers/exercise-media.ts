@@ -10,11 +10,12 @@ import {
   type Exercise,
 } from "@tartean/domain";
 import { createDocumentClient, tableName } from "../data/client.js";
+import { PlansRepository } from "../data/plans-repository.js";
 import { ExercisesRepository, MAX_MEDIA_PER_EXERCISE } from "../data/exercises-repository.js";
 import { authFromEvent, UnauthorizedError } from "../http/auth.js";
 import { json, problem } from "../http/response.js";
 import { exerciseVideoKey, keyBelongsTo, parseExerciseVideoKey } from "../media/media-keys.js";
-import { denyAllPatientAccess, S3MediaStorage, type MediaStorage, type PatientExerciseAccess } from "../media/media-storage.js";
+import { denyAllPatientAccess, planBasedPatientAccess, S3MediaStorage, type MediaStorage, type PatientExerciseAccess } from "../media/media-storage.js";
 
 export type MediaExercisesStore = Pick<ExercisesRepository, "get" | "addMedia">;
 
@@ -113,4 +114,12 @@ function bucketName(): string {
 
 let cached: ReturnType<typeof makeHandler> | undefined;
 export const handler = (event: APIGatewayProxyEventV2WithJWTAuthorizer) =>
-  (cached ??= makeHandler(new ExercisesRepository(createDocumentClient(), tableName()), new S3MediaStorage(new S3Client({}), bucketName())))(event);
+  (cached ??= (() => {
+    const db = createDocumentClient();
+    const table = tableName();
+    return makeHandler(
+      new ExercisesRepository(db, table),
+      new S3MediaStorage(new S3Client({}), bucketName()),
+      planBasedPatientAccess(new PlansRepository(db, table)),
+    );
+  })())(event);

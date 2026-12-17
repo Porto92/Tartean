@@ -1,3 +1,4 @@
+import type { PlansStore } from "../data/plans-repository.js";
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -55,12 +56,21 @@ export interface PatientExerciseAccess {
   canPatientSeeExercise(tenantId: string, patientId: string, exerciseId: string): Promise<boolean>;
 }
 
-/**
- * Implementación provisional: ningún paciente ve vídeos hasta que existan las pautas.
- * TODO(#6): consultar las pautas del paciente y devolver true si el ejercicio está en la vigente.
- */
+/** Deniega todo: útil en tests y como valor por defecto seguro. */
 export const denyAllPatientAccess: PatientExerciseAccess = {
   async canPatientSeeExercise() {
     return false;
   },
 };
+
+/** Un paciente ve un vídeo solo si el ejercicio está en su pauta vigente. */
+export function planBasedPatientAccess(plans: Pick<PlansStore, "getCurrentPointer" | "getVersion">): PatientExerciseAccess {
+  return {
+    async canPatientSeeExercise(tenantId, patientId, exerciseId) {
+      const pointer = await plans.getCurrentPointer(tenantId, patientId);
+      if (!pointer) return false;
+      const plan = await plans.getVersion(tenantId, patientId, pointer.planId, pointer.version);
+      return !!plan?.items.some((i) => i.exerciseId === exerciseId);
+    },
+  };
+}
