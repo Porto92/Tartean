@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
-import logo from "@tartean/design-tokens/assets/tartean-logo-horizontal.svg";
 import { passwordProblem } from "./password";
 import { Button } from "../ui";
 import { useAuth } from "./AuthContext";
 import { AuthError, type AuthErrorCode } from "./types";
+import { BrandLogo } from "../ui/BrandLogo";
 
 const MESSAGES: Record<AuthErrorCode, string> = {
   "invalid-credentials": "El correo o la contraseña no coinciden. Revísalos e inténtalo de nuevo.",
@@ -23,7 +23,7 @@ function Shell({ title, intro, children }: { title: string; intro?: string; chil
   return (
     <main className="login">
       <section className="login-card" aria-labelledby="login-title">
-        <img className="login-logo" src={logo} alt="Tartean" />
+        <BrandLogo className="login-logo" />
         <h1 id="login-title" className="title-md">
           {title}
         </h1>

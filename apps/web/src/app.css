@@ -49,3 +49,8 @@ main:focus { outline: none; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Logo según el tema: el de texto claro solo en oscuro. */
+.brand-logo--dark { display: none; }
+[data-theme="dark"] .brand-logo--light { display: none; }
+[data-theme="dark"] .brand-logo--dark { display: inline-block; }

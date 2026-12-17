@@ -1,8 +1,8 @@
 import { NavLink, Outlet } from "react-router-dom";
-import logo from "@tartean/design-tokens/assets/tartean-logo-horizontal.svg";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/useTheme";
 import { Button } from "../ui";
+import { BrandLogo } from "../ui/BrandLogo";
 
 const NAV = [
   { to: "/pacientes", label: "Pacientes" },
@@ -22,7 +22,7 @@ export function AppLayout() {
         Saltar al contenido
       </a>
       <aside className="sidebar">
-        <img className="sidebar-logo" src={logo} alt="Tartean" />
+        <BrandLogo className="sidebar-logo" />
         <nav aria-label="Principal">
           <ul className="nav-list">
             {NAV.map((item) => (
