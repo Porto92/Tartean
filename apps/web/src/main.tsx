@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import "@tartean/design-tokens/tokens.css";
 import "./ui/ui.css";
 import "./app.css";
+import "./pages/exercises/exercises.css";
 import { App } from "./App";
 import { AuthProvider } from "./auth/AuthContext";
 import { CognitoAuthProvider } from "./auth/cognito";

@@ -17,13 +17,7 @@ export function PatientsPage() {
   );
 }
 
-export function ExercisesPage() {
-  return (
-    <Page title="Ejercicios" empty="Tu biblioteca está vacía">
-      Aquí podrás consultar el catálogo común y crear tus propios ejercicios.
-    </Page>
-  );
-}
+export { ExercisesRoutes as ExercisesPage } from "./exercises/ExercisesRoutes";
 
 export function MessagesPage() {
   return (

@@ -43,7 +43,7 @@ export function App() {
       <Route element={<AppLayout />}>
         <Route index element={<Navigate to="/pacientes" replace />} />
         <Route path="pacientes" element={<PatientsPage />} />
-        <Route path="ejercicios" element={<ExercisesPage />} />
+        <Route path="ejercicios/*" element={<ExercisesPage />} />
         <Route path="mensajes" element={<MessagesPage />} />
         <Route path="*" element={<Navigate to="/pacientes" replace />} />
       </Route>
