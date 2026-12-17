@@ -129,6 +129,17 @@ describe("handler de ejercicios", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("PUT no borra ni cambia los vídeos aunque el cuerpo traiga otros", async () => {
+    const { store } = fakeStore();
+    const video = { kind: "video" as const, key: `tenants/${A}/exercises/x/00000000-0000-0000-0000-000000000000.mp4`, durationSeconds: 30 };
+    const own = mk(A, { media: [video] });
+    await store.create(own);
+    const h = makeHandler(store);
+    const r = await run(h, ev("PUT /exercises/{id}", { tenant: A, id: own.exerciseId, body: { ...body, media: [] } }));
+    expect(r.status).toBe(200);
+    expect(r.body.media).toEqual([video]);
+  });
+
   it("PUT/archive sobre ejercicio de otro tenant dan 404 y sobre el catálogo 403", async () => {
     const { store } = fakeStore();
     const other = mk(B);
