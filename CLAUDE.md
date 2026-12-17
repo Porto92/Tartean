@@ -6,6 +6,7 @@ Tartean es una plataforma de salud: maneja datos de salud de pacientes (categor�
 
 - Especificación: https://claude.ai/artifact/6Xw6XhzckeEJi7PSfZ23Bs
 - Sistema de diseño: https://claude.ai/artifact/BARgY5zZCaep9Qz38eydeV (lee su README antes de tocar interfaz)
+- Copias en el repo (para leer sin conexión): `docs/especificacion.md` y `docs/marca/sistema-de-diseno.md`. Si difieren de las vivas, mandan las vivas.
 - MVP: fisioterapia, solo adultos, castellano, datos ficticios.
 
 ## Reglas que no se rompen
