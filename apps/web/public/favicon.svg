@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 310" role="img" aria-labelledby="title desc">
+  <title id="title">Símbolo tartean</title>
+  <desc id="desc">Dos formas orgánicas que se acercan y rodean un pequeño círculo.</desc>
+  
+  <defs>
+    <linearGradient id="tartean-gradient" gradientUnits="userSpaceOnUse" x1="25" y1="0" x2="330" y2="0">
+      <stop offset="0%" stop-color="#B8508F"/>
+      <stop offset="100%" stop-color="#F4B39B"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(8 8)">
+    
+  <g fill="url(#tartean-gradient)">
+    <path d="M92 235
+      C61 220 37 194 29 159
+      C22 128 29 91 45 77
+      C57 66 79 78 103 94
+      C137 117 163 148 169 180
+      C173 202 162 224 145 237
+      C130 249 111 245 92 235Z"/>
+    <path d="M181 239
+      C200 225 210 207 211 186
+      C212 153 229 119 257 94
+      C278 75 300 65 312 77
+      C327 92 329 127 319 159
+      C307 196 279 222 243 239
+      C222 249 197 250 181 239Z"/>
+  </g>
+  <circle cx="171" cy="69" r="25" fill="url(#tartean-gradient)"/>
+
+  </g>
+</svg>

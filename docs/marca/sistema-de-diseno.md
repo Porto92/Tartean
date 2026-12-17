@@ -155,4 +155,5 @@ Generado desde `packages/design-tokens/src/tokens.json`.
 | [`tartean-isotipo.svg`](../../packages/design-tokens/assets/tartean-isotipo.svg) | Símbolo solo: favicon, avatar, espacios pequeños |
 | [`tartean-app-icon.svg`](../../packages/design-tokens/assets/tartean-app-icon.svg) | Icono de app 1024 × 1024 |
 | [`tartean-logo-monocromatico.svg`](../../packages/design-tokens/assets/tartean-logo-monocromatico.svg) | Una tinta ciruela: impresión, facturas |
+| [`tartean-logo-horizontal-oscuro.svg`](../../packages/design-tokens/assets/tartean-logo-horizontal-oscuro.svg) | Logo principal sobre fondos oscuros (tema oscuro): símbolo en degradado y texto claro |
 | [`tartean-logo-blanco.svg`](../../packages/design-tokens/assets/tartean-logo-blanco.svg) | Sobre fondos oscuros |
