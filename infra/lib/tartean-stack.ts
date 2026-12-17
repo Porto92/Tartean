@@ -226,6 +226,18 @@ export class TarteanStack extends Stack {
       api.addRoutes({ path, methods: [method], integration: mediaInt, authorizer: jwt });
     }
 
+    // Plan de hoy, registro de ejercicios y feedback.
+    const executions = fn("ExecutionsFn", "executions.ts");
+    table.grantReadWriteData(executions);
+    const executionsInt = new HttpLambdaIntegration("ExecutionsInt", executions);
+    for (const [path, methods] of [
+      ["/me/today", [HttpMethod.GET]],
+      ["/me/executions", [HttpMethod.POST]],
+      ["/patients/{id}/feedback", [HttpMethod.GET]],
+    ] as const) {
+      api.addRoutes({ path, methods: [...methods], integration: executionsInt, authorizer: jwt });
+    }
+
     // Pautas y plantillas de pauta.
     const plans = fn("PlansFn", "plans.ts");
     table.grantReadWriteData(plans);

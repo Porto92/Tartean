@@ -112,3 +112,12 @@ export const invitationPatientIndex = (tenantId: string, patientId: string, invi
   GSI1PK: `${patientPk(tenantId, patientId)}${SEP}INVITATIONS`,
   GSI1SK: `INVITATION${SEP}${assertSafe(invitationId, "invitationId")}`,
 });
+
+/** Marca de idempotencia de un registro de ejecución (clientRequestId del cliente). */
+export const executionRequestKey = (tenantId: string, patientId: string, clientRequestId: string) => ({
+  PK: patientPk(tenantId, patientId),
+  SK: `EXECUTION_REQUEST${SEP}${assertSafe(clientRequestId, "clientRequestId")}`,
+});
+
+/** Límite de rango para consultar ejecuciones por instante (`FEEDBACK#<iso>`). */
+export const feedbackSkAt = (iso: string) => `FEEDBACK${SEP}${assertSafe(iso, "instant")}`;

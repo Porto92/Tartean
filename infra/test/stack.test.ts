@@ -181,4 +181,8 @@ describe("TarteanStack", () => {
   ])("la ruta de pautas %s lleva JWT", (routeKey) => {
     dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: routeKey, AuthorizationType: "JWT" });
   });
+
+  it.each(["GET /me/today", "POST /me/executions", "GET /patients/{id}/feedback"])("la ruta %s lleva JWT", (routeKey) => {
+    dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: routeKey, AuthorizationType: "JWT" });
+  });
 });
