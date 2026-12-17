@@ -33,6 +33,8 @@ export const Patient = z.object({
   fictitious: z.boolean(),
   status: z.enum(["invitado", "activo", "alta"]),
   createdAt: isoDate,
+  /** Fecha del alta clínica (la primera, aunque se repita la operación). */
+  dischargedAt: isoDate.optional(),
 });
 export type Patient = z.infer<typeof Patient>;
 

@@ -54,6 +54,7 @@ export const accept = (event: APIGatewayProxyEventV2) =>
           invalida: "El enlace de invitación no es válido",
           caducada: "La invitación ha caducado. Pide a tu fisioterapeuta que te envíe otra.",
           usada: "Esta invitación ya se ha usado. Inicia sesión con tu email.",
+          revocada: "Este enlace ya no sirve porque tu fisioterapeuta te envió uno más reciente. Usa el último que recibiste.",
         }[err.problem];
         return problem(status, title);
       }

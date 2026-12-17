@@ -1,6 +1,7 @@
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
-import { GetCommand, PutCommand, QueryCommand, UpdateCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { Patient, type PatientStatus } from "@tartean/domain";
+import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { Patient, type Invitation, type PatientStatus } from "@tartean/domain";
+import { invitationItem } from "./invitations-repository.js";
 import { patientKey, tenantPk } from "./keys.js";
 
 export interface ListPatientsOptions {
@@ -12,11 +13,13 @@ export interface ListPatientsOptions {
 
 export interface PatientsStore {
   create(patient: Patient): Promise<void>;
+  /** Alta del paciente y su primera invitación en una sola transacción: o las dos, o ninguna. */
+  createWithInvitation(patient: Patient, invitation: Invitation): Promise<void>;
   get(tenantId: string, patientId: string): Promise<Patient | undefined>;
   list(tenantId: string, opts?: ListPatientsOptions): Promise<{ items: Patient[]; lastPatientId?: string }>;
   updateContact(tenantId: string, patientId: string, changes: { name?: string; email?: string; birthYear?: number }): Promise<Patient | undefined>;
   /** Pasa a "alta". Nunca borra: la historia clínica se conserva. Idempotente. */
-  discharge(tenantId: string, patientId: string): Promise<Patient | undefined>;
+  discharge(tenantId: string, patientId: string, at?: string): Promise<Patient | undefined>;
   /** invitado -> activo. Devuelve false si el paciente no existe o no estaba invitado. */
   activate(tenantId: string, patientId: string): Promise<boolean>;
 }
@@ -35,6 +38,27 @@ export class PatientsRepository implements PatientsStore {
         TableName: this.table,
         Item: { ...patientKey(item.tenantId, item.patientId), entity: "Patient", ...item },
         ConditionExpression: "attribute_not_exists(PK)",
+      }),
+    );
+  }
+
+  async createWithInvitation(patient: Patient, invitation: Invitation): Promise<void> {
+    const item = Patient.parse(patient);
+    if (invitation.tenantId !== item.tenantId || invitation.patientId !== item.patientId) {
+      throw new Error("La invitación debe ser del mismo paciente y tenant");
+    }
+    await this.db.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: this.table,
+              Item: { ...patientKey(item.tenantId, item.patientId), entity: "Patient", ...item },
+              ConditionExpression: "attribute_not_exists(PK)",
+            },
+          },
+          { Put: { TableName: this.table, Item: invitationItem(invitation), ConditionExpression: "attribute_not_exists(PK)" } },
+        ],
       }),
     );
   }
@@ -92,8 +116,16 @@ export class PatientsRepository implements PatientsStore {
     return this.update(tenantId, patientId, `SET ${sets.join(", ")}`, "attribute_exists(PK)", names, values);
   }
 
-  async discharge(tenantId: string, patientId: string) {
-    return this.update(tenantId, patientId, "SET #status = :alta", "attribute_exists(PK)", { "#status": "status" }, { ":alta": "alta" });
+  async discharge(tenantId: string, patientId: string, at: string = new Date().toISOString()) {
+    // if_not_exists: dar de alta dos veces no cambia la fecha original.
+    return this.update(
+      tenantId,
+      patientId,
+      "SET #status = :alta, dischargedAt = if_not_exists(dischargedAt, :at)",
+      "attribute_exists(PK)",
+      { "#status": "status" },
+      { ":alta": "alta", ":at": at },
+    );
   }
 
   async activate(tenantId: string, patientId: string): Promise<boolean> {

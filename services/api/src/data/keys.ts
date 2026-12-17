@@ -106,3 +106,9 @@ export const planTemplateKey = (tenantId: string, templateId: string) => ({
 });
 
 export const PLAN_TEMPLATE_PREFIX = `PLAN_TEMPLATE${SEP}`;
+
+/** Índice para encontrar las invitaciones de un paciente (y revocar las anteriores al reenviar). */
+export const invitationPatientIndex = (tenantId: string, patientId: string, invitationId: string) => ({
+  GSI1PK: `${patientPk(tenantId, patientId)}${SEP}INVITATIONS`,
+  GSI1SK: `INVITATION${SEP}${assertSafe(invitationId, "invitationId")}`,
+});
