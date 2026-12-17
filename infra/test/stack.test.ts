@@ -92,4 +92,15 @@ describe("TarteanStack", () => {
   it("crea la alarma de presupuesto", () => {
     dev.resourceCountIs("AWS::Budgets::Budget", 1);
   });
+
+  it.each([
+    "GET /plan-templates",
+    "POST /plan-templates",
+    "POST /patients/{id}/plans",
+    "GET /patients/{id}/plans/current",
+    "PUT /patients/{id}/plans/{planId}",
+    "GET /patients/{id}/plans/{planId}/versions",
+  ])("la ruta de pautas %s lleva JWT", (routeKey) => {
+    dev.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: routeKey, AuthorizationType: "JWT" });
+  });
 });

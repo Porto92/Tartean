@@ -174,6 +174,20 @@ export class TarteanStack extends Stack {
       api.addRoutes({ path, methods: [...methods], integration: exercisesInt, authorizer: jwt });
     }
 
+    // Pautas y plantillas de pauta.
+    const plans = fn("PlansFn", "plans.ts");
+    table.grantReadWriteData(plans);
+    const plansInt = new HttpLambdaIntegration("PlansInt", plans);
+    for (const [path, methods] of [
+      ["/plan-templates", [HttpMethod.GET, HttpMethod.POST]],
+      ["/patients/{id}/plans", [HttpMethod.POST]],
+      ["/patients/{id}/plans/current", [HttpMethod.GET]],
+      ["/patients/{id}/plans/{planId}", [HttpMethod.PUT]],
+      ["/patients/{id}/plans/{planId}/versions", [HttpMethod.GET]],
+    ] as const) {
+      api.addRoutes({ path, methods: [...methods], integration: plansInt, authorizer: jwt });
+    }
+
     // Alarma de gasto: avisa al 80 % del presupuesto mensual.
     if (props.budgetEmail) {
       new CfnBudget(this, "Budget", {
