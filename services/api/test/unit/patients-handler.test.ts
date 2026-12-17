@@ -10,9 +10,15 @@ import type { Invitation } from "@tartean/domain";
 /** Repositorio en memoria con la misma semántica que el real (tenant + id, orden por id). */
 function fakeStore() {
   const items = new Map<string, Patient>();
+  const invitationsCreated: Invitation[] = [];
   const k = (t: string, id: string) => `${t}/${id}`;
   const store: PatientsStore = {
     async create(p) { items.set(k(p.tenantId, p.patientId), p); },
+    async createWithInvitation(p, i) {
+      if (i.tenantId !== p.tenantId || i.patientId !== p.patientId) throw new Error("invitación de otro paciente");
+      items.set(k(p.tenantId, p.patientId), p);
+      invitationsCreated.push(i);
+    },
     async get(t, id) { return items.get(k(t, id)); },
     async list(t, o = {}) {
       const all = [...items.values()]
@@ -29,10 +35,10 @@ function fakeStore() {
       items.set(k(t, id), u);
       return u;
     },
-    async discharge(t, id) {
+    async discharge(t, id, at) {
       const p = items.get(k(t, id));
       if (!p) return undefined;
-      const u = { ...p, status: "alta" as const };
+      const u = { ...p, status: "alta" as const, dischargedAt: p.dischargedAt ?? at };
       items.set(k(t, id), u);
       return u;
     },
@@ -43,7 +49,7 @@ function fakeStore() {
       return true;
     },
   };
-  return { store, items };
+  return { store, items, invitationsCreated };
 }
 
 const A = "ten_" + "a".repeat(32);
@@ -51,15 +57,27 @@ const B = "ten_" + "b".repeat(32);
 const fixed = () => new Date("2026-12-17T10:00:00Z");
 
 function setup(fictitiousOnly = true) {
-  const { store, items } = fakeStore();
+  const { store, items, invitationsCreated } = fakeStore();
   const create = vi.fn(async (i: { tenantId: string; patientId: string; email: string; createdBy: string }) => ({
     invitationId: newId("inv"),
     expiresAt: "2026-12-24T10:00:00.000Z",
     token: "token-ficticio-" + i.patientId,
   }));
-  const invitations: InvitationsPort = { create };
+  const prepare = vi.fn((i: { tenantId: string; patientId: string; email: string; createdBy: string }) => {
+    const invitation: Invitation = {
+      ...i,
+      email: i.email.toLowerCase(),
+      invitationId: newId("inv"),
+      secretHash: "a".repeat(64),
+      status: "pendiente",
+      createdAt: "2026-12-17T10:00:00.000Z",
+      expiresAt: "2026-12-24T10:00:00.000Z",
+    };
+    return { invitation, response: { invitationId: invitation.invitationId, expiresAt: invitation.expiresAt, token: "token-ficticio-" + i.patientId } };
+  });
+  const invitations: InvitationsPort = { create, prepare };
   const handler = makeHandler(store, invitations, { fictitiousOnly, clock: fixed });
-  return { store, items, create, handler };
+  return { store, items, create, prepare, invitationsCreated, handler };
 }
 
 interface Opts { tenant?: string; role?: string; profileId?: string; id?: string; body?: unknown; query?: Record<string, string> }
@@ -113,13 +131,15 @@ describe("handler de pacientes", () => {
 
   describe("alta", () => {
     it("crea el paciente en estado invitado con el tenant del token y devuelve el token de invitación", async () => {
-      const { handler, items, create } = setup();
+      const { handler, items, prepare, invitationsCreated } = setup();
       const pro = newId("pro");
       const r = await run(handler, ev("POST /patients", { body: newBody, profileId: pro }));
       expect(r.status).toBe(201);
       expect(r.body.patient).toMatchObject({ tenantId: A, status: "invitado", fictitious: true, email: "marta.ficticia@example.com" });
       expect(r.body.invitation.token).toContain(r.body.patient.patientId);
-      expect(create).toHaveBeenCalledWith({ tenantId: A, patientId: r.body.patient.patientId, email: "Marta.Ficticia@example.com", createdBy: pro });
+      expect(prepare).toHaveBeenCalledWith({ tenantId: A, patientId: r.body.patient.patientId, email: "Marta.Ficticia@example.com", createdBy: pro });
+      // Paciente e invitación se guardan en la misma operación.
+      expect(invitationsCreated.map((i) => i.patientId)).toEqual([r.body.patient.patientId]);
       expect(items.size).toBe(1);
     });
 
@@ -252,6 +272,8 @@ describe("handler de pacientes", () => {
       for (let i = 0; i < 2; i++) {
         const r = await run(handler, ev("POST /patients/{id}/discharge", { id: p.patientId }));
         expect(r.body.status).toBe("alta");
+        // La fecha del alta es la del reloj del servidor y no cambia al repetir.
+        expect(r.body.dischargedAt).toBe("2026-12-17T10:00:00.000Z");
       }
       expect(items.size).toBe(1);
     });
@@ -331,6 +353,11 @@ describe("activación del paciente al aceptar la invitación", () => {
       i.status = "usada"; i.usedAt = at;
     }
     async release(t: string, id: string) { const i = this.items.get(`${t}/${id}`)!; i.status = "pendiente"; delete i.usedAt; }
+    async revokePendingForPatient(t: string, p: string, except?: string) {
+      let n = 0;
+      for (const i of this.items.values()) if (i.tenantId === t && i.patientId === p && i.status === "pendiente" && i.invitationId !== except) { i.status = "revocada"; n++; }
+      return n;
+    }
   }
   const identity: IdentityProvider = { createIdentity: async () => ({ userId: "u1" }) };
   const PASSWORD = "Contraseña1Segura";
@@ -342,7 +369,9 @@ describe("activación del paciente al aceptar la invitación", () => {
     const service = new InvitationService(invStore, identity, { now: fixed }, {
       onAccepted: async ({ tenantId, patientId }) => void (await store.activate(tenantId, patientId)),
     });
-    const handler = makeHandler(store, service, { fictitiousOnly: true, clock: fixed });
+    // El alta atómica guarda la invitación junto al paciente: aquí, en el almacén de invitaciones del servicio.
+    const atomic = { ...store, createWithInvitation: async (p: Patient, i: Invitation) => { await store.create(p); await invStore.create(i); } };
+    const handler = makeHandler(atomic, service, { fictitiousOnly: true, clock: fixed });
     const created = await run(handler, ev("POST /patients", { body: newBody }));
     const { patientId } = created.body.patient;
     expect((await store.get(A, patientId))?.status).toBe("invitado");

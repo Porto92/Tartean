@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOG_TENANT_ID, newId, type Exercise, type ExerciseMedia } from "@tartean/domain";
 import { makeHandler, type MediaExercisesStore } from "../../src/handlers/exercise-media.js";
 import type { MediaStorage, ObjectInfo, PatientExerciseAccess } from "../../src/media/media-storage.js";
-import { exerciseVideoKey } from "../../src/media/media-keys.js";
+import { exerciseVideoKey, pendingUploadKey } from "../../src/media/media-keys.js";
 
 const A = "ten_" + "a".repeat(32);
 const B = "ten_" + "b".repeat(32);
@@ -18,6 +18,7 @@ function setup(access?: PatientExerciseAccess) {
   const items = new Map<string, Exercise>();
   const objects = new Map<string, ObjectInfo>();
   const signed: { op: string; key: string; contentType?: string; sizeBytes?: number }[] = [];
+  const promoted: { from: string; to: string }[] = [];
   const store: MediaExercisesStore = {
     async get(t, id) { return items.get(`${t}/${id}`); },
     async addMedia(t, id, media: ExerciseMedia, at) {
@@ -33,9 +34,10 @@ function setup(access?: PatientExerciseAccess) {
     async presignUpload(key, contentType, sizeBytes) { signed.push({ op: "put", key, contentType, sizeBytes }); return { url: `https://s3.test/${key}?sig=put`, expiresInSeconds: 600 }; },
     async presignRead(key) { signed.push({ op: "get", key }); return { url: `https://s3.test/${key}?sig=get`, expiresInSeconds: 3600 }; },
     async head(key) { return objects.get(key); },
+    async promote(from, to) { const o = objects.get(from); if (!o) throw new Error("no existe"); objects.set(to, o); promoted.push({ from, to }); },
   };
   const put = (e: Exercise) => { items.set(`${e.tenantId}/${e.exerciseId}`, e); return e; };
-  return { h: makeHandler(store, storage, access), put, items, objects, signed };
+  return { h: makeHandler(store, storage, access), put, items, objects, signed, promoted };
 }
 
 function ev(routeKey: string, opts: { tenant?: string; role?: string; id?: string; index?: string; body?: unknown } = {}) {
@@ -60,7 +62,8 @@ describe("subida de vídeos", () => {
     const s = setup(); const e = s.put(mk(A));
     const r = await run(s.h, ev(UP, { id: e.exerciseId, body: { contentType: "video/mp4", sizeBytes: 5_000_000 } }));
     expect(r.status).toBe(200);
-    expect(r.body.key).toMatch(new RegExp(`^tenants/${A}/exercises/${e.exerciseId}/[0-9a-f-]{36}\\.mp4$`));
+    // La subida va a la zona pendiente; solo pasa a tenants/ al confirmar.
+    expect(r.body.key).toMatch(new RegExp(`^uploads-pending/tenants/${A}/exercises/${e.exerciseId}/[0-9a-f-]{36}\\.mp4$`));
     expect(r.body.expiresInSeconds).toBe(600);
     expect(s.signed[0]).toMatchObject({ op: "put", contentType: "video/mp4", sizeBytes: 5_000_000 });
   });
@@ -116,16 +119,18 @@ describe("subida de vídeos", () => {
 describe("confirmación de subida", () => {
   const setupUploaded = (size = 1000, contentType = "video/mp4") => {
     const s = setup(); const e = s.put(mk(A));
-    const key = exerciseVideoKey(A, e.exerciseId, "video/mp4");
+    const finalKey = exerciseVideoKey(A, e.exerciseId, "video/mp4");
+    const key = pendingUploadKey(finalKey);
     s.objects.set(key, { contentType, sizeBytes: size });
-    return { s, e, key };
+    return { s, e, key, finalKey };
   };
 
   it("añade el medio al ejercicio", async () => {
-    const { s, e, key } = setupUploaded();
+    const { s, e, key, finalKey } = setupUploaded();
     const r = await run(s.h, ev(CONFIRM, { id: e.exerciseId, body: { key, durationSeconds: 42 } }));
     expect(r.status).toBe(200);
-    expect(r.body.media).toEqual([{ kind: "video", key, durationSeconds: 42 }]);
+    expect(r.body.media).toEqual([{ kind: "video", key: finalKey, durationSeconds: 42 }]);
+    expect(s.promoted).toEqual([{ from: key, to: finalKey }]);
     expect(s.items.get(`${A}/${e.exerciseId}`)!.media).toHaveLength(1);
   });
 
@@ -139,7 +144,7 @@ describe("confirmación de subida", () => {
 
   it("400 con una clave de otro tenant (sin llegar a consultar S3)", async () => {
     const { s, e } = setupUploaded();
-    const foreign = exerciseVideoKey(B, e.exerciseId, "video/mp4");
+    const foreign = pendingUploadKey(exerciseVideoKey(B, e.exerciseId, "video/mp4"));
     s.objects.set(foreign, { contentType: "video/mp4", sizeBytes: 10 });
     expect((await run(s.h, ev(CONFIRM, { id: e.exerciseId, body: { key: foreign, durationSeconds: 5 } }))).status).toBe(400);
     expect(s.items.get(`${A}/${e.exerciseId}`)!.media).toHaveLength(0);
@@ -147,14 +152,20 @@ describe("confirmación de subida", () => {
 
   it("400 con una clave de otro ejercicio o mal formada", async () => {
     const { s, e } = setupUploaded();
-    for (const key of [exerciseVideoKey(A, newId("exe"), "video/mp4"), `tenants/${A}/exercises/${e.exerciseId}/../x.mp4`, "cualquier-cosa"]) {
+    for (const key of [
+      pendingUploadKey(exerciseVideoKey(A, newId("exe"), "video/mp4")),
+      // Una clave definitiva (sin pasar por la zona pendiente) tampoco vale.
+      exerciseVideoKey(A, e.exerciseId, "video/mp4"),
+      `uploads-pending/tenants/${A}/exercises/${e.exerciseId}/../x.mp4`,
+      "cualquier-cosa",
+    ]) {
       expect((await run(s.h, ev(CONFIRM, { id: e.exerciseId, body: { key, durationSeconds: 5 } }))).status).toBe(400);
     }
   });
 
   it("404 si el objeto no existe en S3", async () => {
     const { s, e } = setupUploaded();
-    const key = exerciseVideoKey(A, e.exerciseId, "video/mp4");
+    const key = pendingUploadKey(exerciseVideoKey(A, e.exerciseId, "video/mp4"));
     expect((await run(s.h, ev(CONFIRM, { id: e.exerciseId, body: { key, durationSeconds: 5 } }))).status).toBe(404);
   });
 

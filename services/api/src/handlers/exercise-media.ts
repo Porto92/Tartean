@@ -14,7 +14,7 @@ import { PlansRepository } from "../data/plans-repository.js";
 import { ExercisesRepository, MAX_MEDIA_PER_EXERCISE } from "../data/exercises-repository.js";
 import { authFromEvent, UnauthorizedError } from "../http/auth.js";
 import { json, problem } from "../http/response.js";
-import { exerciseVideoKey, keyBelongsTo, parseExerciseVideoKey } from "../media/media-keys.js";
+import { exerciseVideoKey, finalKeyFromPending, keyBelongsTo, parseExerciseVideoKey, pendingUploadKey } from "../media/media-keys.js";
 import { denyAllPatientAccess, planBasedPatientAccess, S3MediaStorage, type MediaStorage, type PatientExerciseAccess } from "../media/media-storage.js";
 
 export type MediaExercisesStore = Pick<ExercisesRepository, "get" | "addMedia">;
@@ -66,7 +66,8 @@ export function makeHandler(
       if (isUpload) {
         const req = UploadUrlRequest.parse(JSON.parse(event.body ?? "{}"));
         if (own.media.length >= MAX_MEDIA_PER_EXERCISE) return problem(409, "El ejercicio ya tiene el máximo de medios");
-        const key = exerciseVideoKey(auth.tenantId, id, req.contentType);
+        // Se sube a la zona pendiente; solo pasa a la definitiva al confirmar.
+        const key = pendingUploadKey(exerciseVideoKey(auth.tenantId, id, req.contentType));
         const signed = await storage.presignUpload(key, req.contentType, req.sizeBytes);
         return json(200, {
           key,
@@ -80,17 +81,19 @@ export function makeHandler(
 
       // POST .../media/confirm
       const req = ConfirmMediaRequest.parse(JSON.parse(event.body ?? "{}"));
-      // La clave debe tener la forma esperada y ser de este tenant y este ejercicio; si no, 400 sin consultar S3.
-      const parsed = parseExerciseVideoKey(req.key);
-      if (!parsed || !keyBelongsTo(req.key, auth.tenantId, id)) return problem(400, "La clave no corresponde a este ejercicio");
-      if (own.media.some((m) => m.kind === "video" && m.key === req.key)) return json(200, withSource(own)); // idempotente
+      // La clave debe ser una subida pendiente bien formada de este tenant y este ejercicio; si no, 400 sin consultar S3.
+      const finalKey = finalKeyFromPending(req.key);
+      const parsed = finalKey ? parseExerciseVideoKey(finalKey) : undefined;
+      if (!finalKey || !parsed || !keyBelongsTo(finalKey, auth.tenantId, id)) return problem(400, "La clave no corresponde a este ejercicio");
+      if (own.media.some((m) => m.kind === "video" && m.key === finalKey)) return json(200, withSource(own)); // idempotente
       const info = await storage.head(req.key);
       if (!info) return problem(404, "Todavía no se ha subido ese vídeo");
       if (info.contentType !== parsed.contentType || ALLOWED_VIDEO_TYPES[parsed.contentType] === undefined) {
         return problem(400, "El tipo del vídeo subido no es el esperado");
       }
       if (info.sizeBytes < 1 || info.sizeBytes > MAX_VIDEO_BYTES) return problem(400, "El tamaño del vídeo subido no es válido");
-      const res = await repo.addMedia(auth.tenantId, id, { kind: "video", key: req.key, durationSeconds: req.durationSeconds }, new Date().toISOString());
+      await storage.promote(req.key, finalKey);
+      const res = await repo.addMedia(auth.tenantId, id, { kind: "video", key: finalKey, durationSeconds: req.durationSeconds }, new Date().toISOString());
       if (res.status === "not_found") return problem(404, "Ejercicio no encontrado");
       if (res.status === "full") return problem(409, "El ejercicio ya tiene el máximo de medios");
       return json(200, withSource(res.exercise));

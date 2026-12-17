@@ -10,7 +10,7 @@ import { authFromEvent, ForbiddenError } from "../http/auth.js";
 import { handleErrors, parseJsonBody } from "../http/handle.js";
 import { json, problem } from "../http/response.js";
 
-export type InvitationsPort = Pick<InvitationService, "create">;
+export type InvitationsPort = Pick<InvitationService, "create" | "prepare">;
 
 export interface PatientsHandlerOptions {
   /** Mientras sea true (TARTEAN_FICTITIOUS_ONLY=true) no se crean pacientes sin `fictitious: true`. */
@@ -67,14 +67,15 @@ export function makeHandler(patients: PatientsStore, invitations: InvitationsPor
           status: "invitado",
           createdAt: now().toISOString(),
         });
-        await patients.create(patient);
+        // Paciente e invitación se guardan juntos: nunca queda un "invitado" sin invitación.
         // El token de invitación se devuelve aquí, una sola vez.
-        const invitation = await invitations.create({
+        const { invitation: stored, response: invitation } = invitations.prepare({
           tenantId: auth.tenantId,
           patientId: patient.patientId,
           email: body.email,
           createdBy: auth.profileId,
         });
+        await patients.createWithInvitation(patient, stored);
         return json(201, { patient, invitation });
       }
 
@@ -110,7 +111,7 @@ export function makeHandler(patients: PatientsStore, invitations: InvitationsPor
       }
 
       if (routeKey === "POST /patients/{id}/discharge") {
-        const updated = await patients.discharge(auth.tenantId, id);
+        const updated = await patients.discharge(auth.tenantId, id, now().toISOString());
         return updated ? json(200, updated) : notFound();
       }
 

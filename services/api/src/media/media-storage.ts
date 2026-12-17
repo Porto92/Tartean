@@ -1,5 +1,5 @@
 import type { PlansStore } from "../data/plans-repository.js";
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export const UPLOAD_URL_SECONDS = 10 * 60;
@@ -17,6 +17,8 @@ export interface MediaStorage {
   presignRead(key: string): Promise<{ url: string; expiresInSeconds: number }>;
   /** undefined si el objeto no existe. */
   head(key: string): Promise<ObjectInfo | undefined>;
+  /** Copia una subida confirmada a su clave definitiva (la pendiente la borra el ciclo de vida). */
+  promote(pendingKey: string, finalKey: string): Promise<void>;
 }
 
 export class S3MediaStorage implements MediaStorage {
@@ -38,6 +40,17 @@ export class S3MediaStorage implements MediaStorage {
   async presignRead(key: string) {
     const url = await getSignedUrl(this.s3, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: READ_URL_SECONDS });
     return { url, expiresInSeconds: READ_URL_SECONDS };
+  }
+
+  async promote(pendingKey: string, finalKey: string): Promise<void> {
+    await this.s3.send(
+      new CopyObjectCommand({
+        Bucket: this.bucket,
+        CopySource: `${this.bucket}/${encodeURI(pendingKey)}`,
+        Key: finalKey,
+        MetadataDirective: "COPY",
+      }),
+    );
   }
 
   async head(key: string): Promise<ObjectInfo | undefined> {
