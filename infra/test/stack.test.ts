@@ -147,13 +147,21 @@ describe("TarteanStack", () => {
         .flatMap((p) => p.Properties.PolicyDocument.Statement as { Action: string | string[]; Condition?: unknown }[])
         .filter((st) => [st.Action].flat().includes("s3:ListBucket"));
       expect(statements).toHaveLength(1);
-      expect(statements[0]!.Condition).toEqual({ StringLike: { "s3:prefix": ["tenants/*"] } });
+      expect(statements[0]!.Condition).toEqual({ StringLike: { "s3:prefix": ["tenants/*", "uploads-pending/tenants/*"] } });
     });
 
     it("la Lambda de vídeos puede escribir en la tabla para registrar el vídeo confirmado", () => {
       const policies = dev.findResources("AWS::IAM::Policy");
       const mediaPolicy = Object.entries(policies).find(([id]) => id.includes("ExerciseMediaFn"))!;
       expect(JSON.stringify(mediaPolicy[1].Properties.PolicyDocument)).toContain("dynamodb:UpdateItem");
+    });
+
+    it("las subidas pendientes se borran a las 24 h", () => {
+      dev.hasResourceProperties("AWS::S3::Bucket", {
+        LifecycleConfiguration: {
+          Rules: Match.arrayWith([Match.objectLike({ Prefix: "uploads-pending/", ExpirationInDays: 1, Status: "Enabled" })]),
+        },
+      });
     });
 
     it("la Lambda recibe el nombre del bucket", () => {

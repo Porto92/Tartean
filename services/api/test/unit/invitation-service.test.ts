@@ -18,6 +18,11 @@ class MemoryStore implements InvitationsStore {
     const i = this.items.get(`${t}/${id}`)!;
     i.status = "pendiente"; delete i.usedAt;
   }
+  async revokePendingForPatient(t: string, p: string, except?: string) {
+    let n = 0;
+    for (const i of this.items.values()) if (i.tenantId === t && i.patientId === p && i.status === "pendiente" && i.invitationId !== except) { i.status = "revocada"; n++; }
+    return n;
+  }
 }
 
 class FakeIdentity implements IdentityProvider {
@@ -98,5 +103,20 @@ describe("InvitationService", () => {
     identity.failWith = new IdentityAlreadyExistsError("existe");
     await expect(service.accept(token, PASSWORD)).rejects.toBeInstanceOf(IdentityAlreadyExistsError);
     expect((await store.get(tenantId, invitationId))?.status).toBe("pendiente");
+  });
+
+  it("al reenviar, solo sirve la última invitación", async () => {
+    const first = await invite();
+    const second = await invite();
+    await expect(service.accept(first.token, PASSWORD)).rejects.toMatchObject({ problem: "revocada" });
+    await service.accept(second.token, PASSWORD);
+    expect(identity.created).toHaveLength(1);
+  });
+
+  it("prepare no guarda nada y el token corresponde a la invitación preparada", async () => {
+    const { invitation, response } = service.prepare({ tenantId, patientId, email: "X@example.com", createdBy: newId("pro") });
+    expect(store.items.size).toBe(0);
+    expect(decodeInvitationToken(response.token)?.invitationId).toBe(invitation.invitationId);
+    expect(invitation.email).toBe("x@example.com");
   });
 });

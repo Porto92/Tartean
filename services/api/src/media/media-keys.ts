@@ -3,6 +3,9 @@
  *
  *   tenants/<tenantId>/exercises/<exerciseId>/<uuid>.<ext>
  *
+ * Las subidas van primero a `uploads-pending/<clave final>`: una regla de ciclo de vida
+ * borra a las 24 h lo que nunca se confirma, y al confirmar se copia a la clave final.
+ *
  * Igual que en DynamoDB, el prefijo del tenant va siempre primero: permite limitar el
  * acceso por IAM por prefijo y comprobar a quién pertenece una clave antes de firmarla.
  */
@@ -41,4 +44,19 @@ export function parseExerciseVideoKey(key: string) {
 export function keyBelongsTo(key: string, tenantId: string, exerciseId: string): boolean {
   const p = parseExerciseVideoKey(key);
   return !!p && p.tenantId === tenantId && p.exerciseId === exerciseId;
+}
+
+/** Prefijo de las subidas sin confirmar (con regla de borrado a las 24 h en el bucket). */
+export const PENDING_PREFIX = "uploads-pending/";
+
+export const pendingUploadKey = (finalKey: string) => {
+  if (!parseExerciseVideoKey(finalKey)) throw new Error("Clave final no válida");
+  return `${PENDING_PREFIX}${finalKey}`;
+};
+
+/** Clave final a partir de una clave de subida pendiente; undefined si no es una clave pendiente válida. */
+export function finalKeyFromPending(key: string): string | undefined {
+  if (!key.startsWith(PENDING_PREFIX)) return undefined;
+  const finalKey = key.slice(PENDING_PREFIX.length);
+  return parseExerciseVideoKey(finalKey) ? finalKey : undefined;
 }

@@ -9,7 +9,7 @@ import { decodeInvitationToken, encodeInvitationToken, generateSecret, hashSecre
  * "invalida" o "caducada"/"usada" cuando el token es auténtico; nunca se revela si existe
  * una invitación con un token falso.
  */
-export type InvitationProblem = "invalida" | "caducada" | "usada";
+export type InvitationProblem = "invalida" | "caducada" | "usada" | "revocada";
 
 export class InvitationError extends Error {
   constructor(readonly problem: InvitationProblem) {
@@ -35,8 +35,11 @@ export class InvitationService {
     private readonly hooks?: OnInvitationAccepted,
   ) {}
 
-  /** Crea una invitación para un paciente del tenant y devuelve el token (solo se muestra una vez). */
-  async create(input: { tenantId: string; patientId: string; email: string; createdBy: string }) {
+  /**
+   * Prepara una invitación sin guardarla. Sirve para el alta atómica de paciente + invitación;
+   * el token solo existe en la respuesta (en la base de datos va su hash).
+   */
+  prepare(input: { tenantId: string; patientId: string; email: string; createdBy: string }) {
     const now = this.clock.now();
     const secret = generateSecret();
     const invitation: Invitation = {
@@ -50,9 +53,19 @@ export class InvitationService {
       createdAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + INVITATION_TTL_DAYS * 24 * 3600 * 1000).toISOString(),
     };
-    await this.store.create(invitation);
     const token = encodeInvitationToken({ tenantId: invitation.tenantId, invitationId: invitation.invitationId, secret });
-    return { invitationId: invitation.invitationId, expiresAt: invitation.expiresAt, token };
+    return { invitation, response: { invitationId: invitation.invitationId, expiresAt: invitation.expiresAt, token } };
+  }
+
+  /**
+   * Crea una invitación nueva y revoca las pendientes anteriores del mismo paciente:
+   * solo el último enlace enviado sirve. Devuelve el token (solo se muestra una vez).
+   */
+  async create(input: { tenantId: string; patientId: string; email: string; createdBy: string }) {
+    const { invitation, response } = this.prepare(input);
+    await this.store.create(invitation);
+    await this.store.revokePendingForPatient(invitation.tenantId, invitation.patientId, invitation.invitationId);
+    return response;
   }
 
   /** Comprueba el token y crea la cuenta del paciente con su contraseña. */
@@ -61,7 +74,7 @@ export class InvitationService {
     if (!decoded) throw new InvitationError("invalida");
     const invitation = await this.store.get(decoded.tenantId, decoded.invitationId);
     if (!invitation || !secretMatches(decoded.secret, invitation.secretHash)) throw new InvitationError("invalida");
-    if (invitation.status !== "pendiente") throw new InvitationError(invitation.status === "usada" ? "usada" : "invalida");
+    if (invitation.status !== "pendiente") throw new InvitationError(invitation.status);
     if (new Date(invitation.expiresAt).getTime() <= this.clock.now().getTime()) throw new InvitationError("caducada");
 
     // Primero se reserva la invitación (condicional) y después se crea la cuenta:
