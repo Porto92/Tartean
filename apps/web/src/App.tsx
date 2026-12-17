@@ -2,7 +2,10 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { LoginPage } from "./auth/LoginPage";
 import { AppLayout } from "./layout/AppLayout";
-import { ExercisesPage, MessagesPage, PatientsPage } from "./pages/Pages";
+import { ExercisesPage, MessagesPage } from "./pages/Pages";
+import { NewPatientPage } from "./pages/patients/NewPatientPage";
+import { PatientDetailPage } from "./pages/patients/PatientDetailPage";
+import { PatientsPage } from "./pages/patients/PatientsPage";
 import { Button } from "./ui";
 
 function Notice({ title, children, action }: { title: string; children: string; action?: { label: string; run: () => void } }) {
@@ -43,6 +46,8 @@ export function App() {
       <Route element={<AppLayout />}>
         <Route index element={<Navigate to="/pacientes" replace />} />
         <Route path="pacientes" element={<PatientsPage />} />
+        <Route path="pacientes/nuevo" element={<NewPatientPage />} />
+        <Route path="pacientes/:id" element={<PatientDetailPage />} />
         <Route path="ejercicios" element={<ExercisesPage />} />
         <Route path="mensajes" element={<MessagesPage />} />
         <Route path="*" element={<Navigate to="/pacientes" replace />} />

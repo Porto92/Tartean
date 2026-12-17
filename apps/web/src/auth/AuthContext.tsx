@@ -24,7 +24,7 @@ export interface AuthState {
   signOut(): void;
 }
 
-const Ctx = createContext<AuthState | null>(null);
+export const Ctx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ provider, apiUrl, children }: { provider: Provider; apiUrl: string; children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");

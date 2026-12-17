@@ -26,7 +26,7 @@ function fakeProvider(over: Partial<Provider> = {}): Provider {
 }
 
 function mockFetch(status = 200) {
-  const fn = vi.fn(async () => ({ ok: status < 400, status, json: async () => ME }) as Response);
+  const fn = vi.fn(async (url: string) => ({ ok: status < 400, status, json: async () => (String(url).includes("/patients") ? { items: [] } : ME) }) as Response);
   vi.stubGlobal("fetch", fn);
   return fn;
 }
