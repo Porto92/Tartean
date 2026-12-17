@@ -56,7 +56,11 @@ export class TarteanStack extends Stack {
       removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
       autoDeleteObjects: !isProd,
       // Las subidas multiparte que no se completan ocupan espacio sin verse: se abortan al día.
-      lifecycleRules: [{ id: "abortar-subidas-incompletas", abortIncompleteMultipartUploadAfter: Duration.days(1) }],
+      lifecycleRules: [
+        { id: "abortar-subidas-incompletas", abortIncompleteMultipartUploadAfter: Duration.days(1) },
+        // Vídeos subidos pero nunca confirmados (y las copias pendientes ya confirmadas): fuera a las 24 h.
+        { id: "borrar-subidas-pendientes", prefix: "uploads-pending/", expiration: Duration.days(1) },
+      ],
       // El navegador sube el vídeo directamente con la URL firmada (PUT).
       cors: [
         {
@@ -125,18 +129,22 @@ export class TarteanStack extends Stack {
     table.grantReadWriteData(exerciseMedia);
     exerciseMedia.addEnvironment("TARTEAN_MEDIA_BUCKET", media.bucketName);
     exerciseMedia.addToRolePolicy(
-      new PolicyStatement({ actions: ["s3:PutObject", "s3:GetObject"], resources: [media.arnForObjects("tenants/*")] }),
+      new PolicyStatement({
+        actions: ["s3:PutObject", "s3:GetObject"],
+        resources: [media.arnForObjects("tenants/*"), media.arnForObjects("uploads-pending/tenants/*")],
+      }),
     );
     // Sin s3:ListBucket, HeadObject devuelve 403 en vez de 404 cuando el objeto no existe.
     exerciseMedia.addToRolePolicy(
       new PolicyStatement({
         actions: ["s3:ListBucket"],
         resources: [media.bucketArn],
-        conditions: { StringLike: { "s3:prefix": ["tenants/*"] } },
+        conditions: { StringLike: { "s3:prefix": ["tenants/*", "uploads-pending/tenants/*"] } },
       }),
     );
     const me = fn("MeFn", "me.ts");
-    table.grantReadData(me);
+    // Lee perfil y tenant; escribe solo para reparar la activación del paciente.
+    table.grantReadWriteData(me);
     // Pacientes: crea invitaciones (necesita el user pool para firmar la identidad del servicio, pero no crea usuarios).
     const patients = fn("PatientsFn", "patients.ts");
     table.grantReadWriteData(patients);
