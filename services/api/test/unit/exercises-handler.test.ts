@@ -63,7 +63,7 @@ function ev(routeKey: string, opts: { tenant?: string; role?: string; id?: strin
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     requestContext: {
       http: { method, path },
-      authorizer: { jwt: { claims: { "custom:tenantId": opts.tenant ?? "ten_" + "a".repeat(32), sub: newId("pro"), "custom:role": opts.role ?? "profesional" } } },
+      authorizer: { jwt: { claims: { "custom:tenantId": opts.tenant ?? "ten_" + "a".repeat(32), sub: "cognito-sub-ficticio", "custom:role": opts.role ?? "profesional", "custom:profileId": (opts.role ?? "profesional") === "paciente" ? newId("pat") : newId("pro") } } },
     },
   } as never;
 }
@@ -91,6 +91,8 @@ describe("handler de ejercicios", () => {
     expect(r.status).toBe(201);
     expect(r.body.tenantId).toBe(A);
     expect(r.body.archived).toBe(false);
+    // El autor es el perfil de profesional del token, no el sub de Cognito.
+    expect(r.body.createdBy).toMatch(/^pro_[0-9a-f]{32}$/);
     expect(items.size).toBe(1);
   });
 
