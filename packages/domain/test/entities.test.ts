@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Exercise, newId, hasPrefix } from "../src/index.js";
+import { CATALOG_TENANT_ID, Exercise, newId, hasPrefix } from "../src/index.js";
 
 describe("ids", () => {
   it("genera ids con prefijo y formato estable", () => {
@@ -36,5 +36,34 @@ describe("Exercise", () => {
 
   it("rechaza un tenantId mal formado", () => {
     expect(() => Exercise.parse({ ...base, tenantId: "tenant-1" })).toThrow();
+  });
+
+  it("por defecto no está archivado", () => {
+    expect(Exercise.parse(base).archived).toBe(false);
+  });
+
+  it("rechaza claves de feedbackFields repetidas", () => {
+    const dup = [
+      { kind: "boolean", key: "dolor", label: "¿Has notado dolor?" },
+      { kind: "text", key: "dolor", label: "Cuéntanos más", maxLength: 200 },
+    ];
+    const r = Exercise.safeParse({ ...base, feedbackFields: dup });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues[0]?.path).toEqual(["feedbackFields"]);
+  });
+
+  it("acepta claves de feedbackFields distintas", () => {
+    const ok = [
+      { kind: "boolean", key: "dolor", label: "¿Has notado dolor?" },
+      { kind: "text", key: "comentario", label: "Cuéntanos más", maxLength: 200 },
+    ];
+    expect(Exercise.safeParse({ ...base, feedbackFields: ok }).success).toBe(true);
+  });
+});
+
+describe("catálogo común", () => {
+  it("usa un tenantId válido y reservado", () => {
+    expect(CATALOG_TENANT_ID).toBe(`ten_${"0".repeat(32)}`);
+    expect(hasPrefix(CATALOG_TENANT_ID, "ten")).toBe(true);
   });
 });
