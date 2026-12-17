@@ -1,0 +1,143 @@
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
+import type { Construct } from "constructs";
+import { AttributeType, BillingMode, StreamViewType, Table, TableEncryption } from "aws-cdk-lib/aws-dynamodb";
+import { Architecture, Runtime } from "aws-cdk-lib/aws-lambda";
+import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import { CorsHttpMethod, HttpApi, HttpMethod } from "aws-cdk-lib/aws-apigatewayv2";
+import { HttpJwtAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
+import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import { AccountRecovery, Mfa, StringAttribute, UserPool } from "aws-cdk-lib/aws-cognito";
+import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
+import { CfnBudget } from "aws-cdk-lib/aws-budgets";
+import { RetentionDays } from "aws-cdk-lib/aws-logs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const handlers = join(here, "../../services/api/src/handlers");
+
+export interface TarteanStackProps extends StackProps {
+  stage: "dev" | "prod";
+  monthlyBudgetEur: number;
+  budgetEmail?: string;
+}
+
+export class TarteanStack extends Stack {
+  constructor(scope: Construct, id: string, props: TarteanStackProps) {
+    super(scope, id, props);
+    const isProd = props.stage === "prod";
+
+    // Tabla única. Cifrada, con recuperación a un punto en el tiempo y Streams
+    // (para replicar a Aurora o a S3 si algún día hace falta, sin parar el servicio).
+    const table = new Table(this, "Table", {
+      tableName: `tartean-${props.stage}`,
+      partitionKey: { name: "PK", type: AttributeType.STRING },
+      sortKey: { name: "SK", type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      encryption: TableEncryption.AWS_MANAGED,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      stream: StreamViewType.NEW_AND_OLD_IMAGES,
+      deletionProtection: isProd,
+      removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+    });
+    table.addGlobalSecondaryIndex({
+      indexName: "GSI1",
+      partitionKey: { name: "GSI1PK", type: AttributeType.STRING },
+      sortKey: { name: "GSI1SK", type: AttributeType.STRING },
+    });
+
+    // Vídeos y adjuntos: privados, cifrados, solo accesibles con URL firmada.
+    const media = new Bucket(this, "Media", {
+      encryption: BucketEncryption.S3_MANAGED,
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
+      versioned: isProd,
+      removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+      autoDeleteObjects: !isProd,
+    });
+
+    // Usuarios. El tenant y el rol viajan en el token y la API los lee de ahí.
+    const users = new UserPool(this, "Users", {
+      userPoolName: `tartean-${props.stage}`,
+      selfSignUpEnabled: false,
+      signInAliases: { email: true },
+      mfa: isProd ? Mfa.REQUIRED : Mfa.OPTIONAL,
+      mfaSecondFactor: { otp: true, sms: false },
+      passwordPolicy: { minLength: 12 },
+      accountRecovery: AccountRecovery.EMAIL_ONLY,
+      customAttributes: {
+        tenantId: new StringAttribute({ mutable: false }),
+        role: new StringAttribute({ mutable: true }),
+      },
+      removalPolicy: isProd ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+    });
+    const webClient = users.addClient("WebClient", {
+      authFlows: { userSrp: true },
+      accessTokenValidity: Duration.hours(1),
+      idTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.days(30),
+    });
+
+    const fn = (name: string, entry: string) => {
+      const f = new NodejsFunction(this, name, {
+        entry: join(handlers, entry),
+        runtime: Runtime.NODEJS_20_X,
+        architecture: Architecture.ARM_64,
+        memorySize: 256,
+        timeout: Duration.seconds(10),
+        logRetention: isProd ? RetentionDays.ONE_YEAR : RetentionDays.ONE_WEEK,
+        environment: { TARTEAN_TABLE: table.tableName, NODE_OPTIONS: "--enable-source-maps" },
+        bundling: { sourceMap: true, minify: true },
+      });
+      return f;
+    };
+
+    const health = fn("HealthFn", "health.ts");
+    const exercises = fn("ExercisesFn", "exercises.ts");
+    table.grantReadWriteData(exercises);
+
+    const api = new HttpApi(this, "Api", {
+      apiName: `tartean-${props.stage}`,
+      corsPreflight: {
+        allowOrigins: isProd ? ["https://tartean.app"] : ["http://localhost:5173"],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.PUT, CorsHttpMethod.DELETE],
+        allowHeaders: ["authorization", "content-type"],
+      },
+    });
+    const jwt = new HttpJwtAuthorizer("Jwt", users.userPoolProviderUrl, {
+      jwtAudience: [webClient.userPoolClientId],
+    });
+
+    api.addRoutes({ path: "/health", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("HealthInt", health) });
+    api.addRoutes({
+      path: "/exercises",
+      methods: [HttpMethod.GET, HttpMethod.POST],
+      integration: new HttpLambdaIntegration("ExercisesInt", exercises),
+      authorizer: jwt,
+    });
+
+    // Alarma de gasto: avisa al 80 % del presupuesto mensual.
+    if (props.budgetEmail) {
+      new CfnBudget(this, "Budget", {
+        budget: {
+          budgetName: `tartean-${props.stage}`,
+          budgetType: "COST",
+          timeUnit: "MONTHLY",
+          budgetLimit: { amount: props.monthlyBudgetEur, unit: "EUR" },
+        },
+        notificationsWithSubscribers: [
+          {
+            notification: { notificationType: "ACTUAL", comparisonOperator: "GREATER_THAN", threshold: 80 },
+            subscribers: [{ subscriptionType: "EMAIL", address: props.budgetEmail }],
+          },
+        ],
+      });
+    }
+
+    new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
+    new CfnOutput(this, "UserPoolId", { value: users.userPoolId });
+    new CfnOutput(this, "UserPoolClientId", { value: webClient.userPoolClientId });
+    new CfnOutput(this, "TableName", { value: table.tableName });
+    new CfnOutput(this, "MediaBucket", { value: media.bucketName });
+  }
+}

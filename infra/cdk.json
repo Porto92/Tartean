@@ -1,0 +1,6 @@
+{
+  "app": "npx tsx bin/tartean.ts",
+  "context": {
+    "stage": "dev"
+  }
+}

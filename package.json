@@ -1,0 +1,27 @@
+{
+  "name": "tartean",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Plataforma de seguimiento terapéutico entre sesiones",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "infra"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run prepare:domain && npm run typecheck --workspaces --if-present",
+    "test": "npm run prepare:domain && npm run test --workspaces --if-present",
+    "test:integration": "npm run test:integration --workspaces --if-present",
+    "tokens": "npm run build -w @tartean/design-tokens",
+    "prepare:domain": "npm run build -w @tartean/domain && npm run build -w @tartean/design-tokens"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

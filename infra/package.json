@@ -1,0 +1,22 @@
+{
+  "name": "@tartean/infra",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Infraestructura como código (AWS CDK)",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "synth": "cdk synth -c stage=dev",
+    "deploy:dev": "cdk deploy -c stage=dev",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.170.0",
+    "constructs": "^10.4.0"
+  },
+  "devDependencies": {
+    "aws-cdk": "^2.170.0",
+    "esbuild": "^0.24.0",
+    "tsx": "^4.19.0"
+  }
+}
