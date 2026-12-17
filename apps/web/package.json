@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@heroicons/react": "^2.2.0",
     "@tartean/design-tokens": "*",
     "@tartean/domain": "*",
     "amazon-cognito-identity-js": "^6.3.12",
