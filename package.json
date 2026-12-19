@@ -13,6 +13,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "setup": "npm install && npm run prepare:domain",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run prepare:domain && npm run typecheck --workspaces --if-present",
     "test": "npm run prepare:domain && npm run test --workspaces --if-present",

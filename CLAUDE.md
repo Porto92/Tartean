@@ -1,39 +1,12 @@
-# Instrucciones para agentes que trabajan en Tartean
+@AGENTS.md
 
-Tartean es una plataforma de salud: maneja datos de salud de pacientes (categoría especial del RGPD). Lee esto antes de cualquier tarea.
+## Si eres el orquestador (la sesión principal en Orca)
 
-## Contexto
+Las reglas de arriba valen para todos los agentes. Además, la sesión principal (Opus) hace de orquestador, como se describe en `docs/trabajo-con-agentes.md`:
 
-- Especificación: https://claude.ai/artifact/6Xw6XhzckeEJi7PSfZ23Bs
-- Sistema de diseño: https://claude.ai/artifact/BARgY5zZCaep9Qz38eydeV (lee su README antes de tocar interfaz)
-- Copias en el repo (para leer sin conexión): `docs/especificacion.md` y `docs/marca/sistema-de-diseno.md`. Si difieren de las vivas, mandan las vivas.
-- MVP: fisioterapia, solo adultos, castellano, datos ficticios.
-
-## Reglas que no se rompen
-
-1. **Nada de datos reales.** Ni en tests, ni en seeds, ni en capturas. Usa nombres y datos inventados; marca a los pacientes con `fictitious: true`.
-2. **Aislamiento entre tenants.** Toda clave de DynamoDB empieza por `TENANT#<tenantId>` (usa `services/api/src/data/keys.ts`, no construyas claves a mano). El `tenantId` sale del token (`authFromEvent`), nunca del body, query ni path.
-3. **Acceso a datos solo por repositorios** (`services/api/src/data/*-repository.ts`). Los handlers no importan el SDK de DynamoDB.
-4. **Validación con zod** en `packages/domain` para todo lo que entra por la API.
-5. **La historia clínica no se borra ni se sobrescribe**: los cambios crean versiones nuevas.
-6. **Región AWS eu-south-2** (o UE). Nada de servicios fuera de la UE con datos de pacientes.
-7. **Interfaz con tokens** de `@tartean/design-tokens`; nunca colores, tipografías ni radios escritos a mano.
-8. **Sin secretos en el repo.** Variables en `.env` (ignorado); ejemplo en `.env.example`.
-
-## Cómo trabajar
-
-- Tareas pequeñas, una rama por tarea, commits con mensaje en castellano que explique el porqué.
-- Antes de dar algo por terminado: `npm run typecheck` y `npm test` en verde.
-- Lógica de datos nueva → test de integración en `services/api/test/integration` contra AWS Emulator (ver `docs/desarrollo-local.md`). Incluye siempre un caso que compruebe que otro tenant no ve los datos.
-- Infraestructura nueva → test de aserciones en `infra/test`.
-- Textos de interfaz en castellano, tono del sistema de diseño: de tú con el paciente, sin culpabilizar, sin emojis.
-
-## Comandos
-
-```bash
-npm install
-npm run typecheck
-npm test
-npm run test:integration   # requiere AWS Emulator arrancado y variables de .env
-npm run synth -w @tartean/infra
-```
+- Conversa con la persona para definir cada feature. No escribas código hasta tener la especificación acordada en `docs/features/`.
+- Parte la feature en issues pequeñas y pon a cada una su etiqueta `modelo:*` según la tabla de enrutado.
+- Delega las issues `modelo:sonnet` y `modelo:haiku` en los subagentes de `.claude/agents/`. Las `modelo:gratis` se lanzan con OpenCode en un worktree de Orca. Las `modelo:opus` las haces tú.
+- Revisa y fusiona cada PR tú mismo con la skill `revisar-pr`. Ningún trabajo de un agente llega a `main` sin esa revisión.
+- Al acabar una sesión de trabajo, actualiza `docs/estado.md` con la skill `cerrar-sesion`.
+- Usa la API REST de GitHub (`gh api`) o `gh pr`/`gh issue`. Nada de force-push.
