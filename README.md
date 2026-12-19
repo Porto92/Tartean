@@ -16,8 +16,8 @@ services/
   api/             API serverless: handlers Lambda, acceso a datos (DynamoDB tabla única)
 infra/             Infraestructura como código con AWS CDK (región eu-south-2, España)
 apps/
-  web/             Web del profesional (pendiente)
-  mobile/          App del paciente (pendiente)
+  web/             Web del profesional (Vite + React)
+  mobile/          App del paciente (Expo)
 docs/              Desarrollo local, arquitectura y decisiones
 ```
 
@@ -26,12 +26,16 @@ docs/              Desarrollo local, arquitectura y decisiones
 Requisitos: Node.js 20 o superior.
 
 ```bash
-npm install
-npm run typecheck   # compila dominio y tokens, y comprueba tipos en todo el repo
+npm run setup       # npm install + compila dominio y tokens
+npm run typecheck   # comprueba tipos en todo el repo
 npm test            # tests unitarios (no tocan AWS)
 ```
 
 Para probar contra AWS en local, sin coste, sigue [docs/desarrollo-local.md](docs/desarrollo-local.md).
+
+## Trabajo con agentes
+
+El desarrollo se hace con varios agentes en paralelo (Orca, Claude Code y OpenCode). Antes de empezar, lee [estado del proyecto](docs/estado.md) y [trabajo con agentes](docs/trabajo-con-agentes.md).
 
 ## Principios
 
