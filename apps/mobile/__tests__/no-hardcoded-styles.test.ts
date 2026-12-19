@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 const root = join(__dirname, "..");
 const walk = (dir: string): string[] =>
@@ -9,7 +9,11 @@ const walk = (dir: string): string[] =>
   });
 
 // El tema es el único sitio donde viven valores; logo-xml.ts es un asset generado.
-const files = [...walk(join(root, "app")), ...walk(join(root, "src"))].filter((f) => !f.includes("/src/theme/") && !f.endsWith("logo-xml.ts"));
+// Normalizamos a "/" para que la exclusión funcione también con rutas de Windows (src\theme\...).
+const files = [...walk(join(root, "app")), ...walk(join(root, "src"))].filter((f) => {
+  const p = f.split(sep).join("/");
+  return !p.includes("/src/theme/") && !p.endsWith("logo-xml.ts");
+});
 
 describe("sin estilos escritos a mano", () => {
   it.each(files.map((f) => [f.slice(root.length + 1), f]))("%s", (_n, f) => {
